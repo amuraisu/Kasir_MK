@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
-
 void main(){ runApp(MazayaApp()); }
 class MazayaApp extends StatelessWidget{
   @override Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,title:'Mazaya Kitchen POS',theme:ThemeData(primarySwatch:Colors.red,useMaterial3:false),home:HomePage());
@@ -21,7 +20,6 @@ class Produk{
 class CartItem{ Produk p; int qty; CartItem(this.p,this.qty); }
 class Usr{ String name; String role; Usr(this.name,this.role); }
 class Transaksi{ String items; int total; int bayar; String metode; DateTime waktu; String kategori; Transaksi(this.items,this.total,this.bayar,this.metode,this.waktu,this.kategori); }
-
 class HomePage extends StatefulWidget{ @override State<HomePage> createState()=>_HomeState(); }
 class _HomeState extends State<HomePage>{
   int nav=1;
@@ -44,7 +42,6 @@ class _HomeState extends State<HomePage>{
   String kategoriFilter='Semua'; String metodeBayar='Tunai'; double diskon=0;
   TextEditingController bayarCtrl=TextEditingController();
   TextEditingController pengNamaCtrl=TextEditingController(); TextEditingController pengNominalCtrl=TextEditingController();
-  // SHIFT
   bool shiftAktif=false; DateTime? shiftMulai; List<String> shiftPersonil=[]; int omsetAwalShift=0; int modalAwal=0;
   TextEditingController modalCtrl=TextEditingController();
   int targetHarian=500000; double bonusHarianPersen=5; int bonusHarianNominal=0;
@@ -53,14 +50,11 @@ class _HomeState extends State<HomePage>{
   int get omsetPerPersonil=>shiftPersonil.isEmpty?0:(omsetShift~/shiftPersonil.length);
   int get nonTunaiShift=>riwayat.where((t)=>t.metode!='Tunai').fold<int>(0,(a,e)=>a+e.total);
   int get totalPeng=>pengeluaranList.fold<int>(0,(a,e)=>a+(e['nominal'] as int));
-  // LAPORAN
   DateTime lapDari=DateTime(DateTime.now().year,DateTime.now().month,1);
   DateTime lapSampai=DateTime.now();
   String lapKategori='Semua'; String lapItem='Semua';
-
   int get cartTotal=>cart.fold<int>(0,(s,e)=>s+e.qty*e.p.harga);
   int get totalSetelahDiskon=>(cartTotal*(1-diskon/100)).round();
-
   Future<void> pickLogo() async{ final XFile? x=await ImagePicker().pickImage(source:ImageSource.gallery); if(x!=null) setState(()=>logoFile=File(x.path)); }
   Future<void> scanPrinter() async{ try{ final list=await printer.getBondedDevices(); setState((){ printers=list; printerStatus=list.isEmpty?'Tidak ada printer ter-pair. Pair dulu di Setting Bluetooth HP.':'Ditemukan ${list.length} printer. Pilih lalu Sambung.'; }); }catch(e){ setState(()=>printerStatus='Gagal scan: $e'); } }
   Future<void> connectPrinter(BluetoothDevice d) async{ try{ await printer.connect(d); setState((){ selectedPrinter=d; printerConnected=true; printerStatus='Tersambung ke ${d.name}'; }); }catch(e){ setState(()=>printerStatus='Gagal sambung: $e'); } }
@@ -87,7 +81,6 @@ class _HomeState extends State<HomePage>{
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Transaksi berhasil & struk dikirim ke printer')));
   }
   void _addUser(){ String n=''; String r='Kasir'; showDialog(context:context,builder:(_)=>AlertDialog(title:Text('Tambah Pengguna'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(decoration:InputDecoration(labelText:'Nama'),onChanged:(v)=>n=v),DropdownButton<String>(value:r,items:['Owner','Manager','Kasir'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v){ if(v!=null) r=v; })]),actions:[ElevatedButton(onPressed:(){ if(n.isEmpty) return; setState(()=>users.add(Usr(n,r))); Navigator.pop(context); },child:Text('Simpan'))])); }
-
   void _produkDialog({Produk? edit}){
     String kode=edit?.kode??''; String n=edit?.nama??''; String k=edit?.kategori??'Makanan'; String h=edit?.harga.toString()??''; String stk=edit?.stok.toString()??'0'; String satuan=edit?.satuan??'Porsi'; bool unl=edit?.unlimited??false;
     showDialog(context:context,builder:(_)=>StatefulBuilder(builder:(ctx,setD)=>AlertDialog(
@@ -102,15 +95,13 @@ class _HomeState extends State<HomePage>{
         SwitchListTile(title:Text('Stok Unlimited'),value:unl,onChanged:(v)=>setD(()=>unl=v)),
         SizedBox(height:6), Text('Inisial otomatis: ${inisial2(n.isEmpty?'--':n)}',style:TextStyle(fontWeight:FontWeight.bold)),
       ])),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:Text('Batal')),ElevatedButton(onPressed:(){ if(n.isEmpty) return; setState((){ if(edit==null){ produk.add(Produk(kode:kode.isEmpty?'P${produk.length+1}'.padLeft(3,'0'),nama:n,kategori:k,harga:int.tryParse(h)??0,stok:int.tryParse(stk)??0,unlimited:unl,satuan:satuan)); } else { edit.kode=kode; edit.nama=n; edit.kategori=k; edit.harga=int.tryParse(h)??edit.harga; edit.satuan=satuan; edit.stok=int.tryParse(stk)??edit.stok; edit.unlimited=unl; } }); Navigator.pop(context); },child:Text('Simpan'))],
+      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:Text('Batal')),ElevatedButton(onPressed:(){ if(n.isEmpty) return; setState((){ String kodeFinal=kode.isEmpty?'P'+(produk.length+1).toString().padLeft(3,'0'):kode; if(edit==null){ produk.add(Produk(kode:kodeFinal,nama:n,kategori:k,harga:int.tryParse(h)??0,stok:int.tryParse(stk)??0,unlimited:unl,satuan:satuan)); } else { edit.kode=kodeFinal; edit.nama=n; edit.kategori=k; edit.harga=int.tryParse(h)??edit.harga; edit.satuan=satuan; edit.stok=int.tryParse(stk)??edit.stok; edit.unlimited=unl; } }); Navigator.pop(context); },child:Text('Simpan'))],
     )));
   }
-
   Future<void> _pickDate(bool dari) async{
     DateTime? d=await showDatePicker(context:context,initialDate:dari?lapDari:lapSampai,firstDate:DateTime(2024),lastDate:DateTime(2030));
     if(d!=null) setState(()=>dari?lapDari=d:lapSampai=d);
   }
-
   @override Widget build(BuildContext context){
     return Scaffold(body:Row(children:[
       Container(width:210,color:Color(0xFFB71C1C),child:Column(children:[
@@ -137,7 +128,6 @@ class _HomeState extends State<HomePage>{
     ]));
   }
   Widget infoCard(String l,String v,Color c)=>Expanded(child:Card(child:Padding(padding:EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(l,style:TextStyle(color:Colors.grey,fontSize:12)),SizedBox(height:6),Text(v,style:TextStyle(fontSize:18,fontWeight:FontWeight.w900,color:c))]))));
-
   Widget kasirPage(){
     List<String> kats=['Semua','Makanan','Minuman','Snack','Lainnya'];
     List<Produk> tampil=kategoriFilter=='Semua'?produk:produk.where((p)=>p.kategori==kategoriFilter).toList();
@@ -148,7 +138,6 @@ class _HomeState extends State<HomePage>{
         Expanded(child:GridView.count(crossAxisCount:3,crossAxisSpacing:10,mainAxisSpacing:10,children:tampil.map((p)=>InkWell(onTap:()=>addToCart(p),child:Card(child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[CircleAvatar(radius:24,backgroundColor:Colors.red.shade100,child:Text(inisial2(p.nama),style:TextStyle(fontWeight:FontWeight.w900))),SizedBox(height:8),Text(p.nama,textAlign:TextAlign.center,style:TextStyle(fontWeight:FontWeight.bold)),Text('${p.kode} - ${p.satuan}'),Text('Rp${p.harga}'),Text('Stok: ${p.unlimited?'x':p.stok}',style:TextStyle(color:Colors.grey,fontSize:12))])))).toList())),
       ])),
       SizedBox(width:12),
-      // KERANJANG - SELALU KELIHATAN PECAHAN UANG
       Container(width:320,child:Card(child:Padding(padding:EdgeInsets.all(12),child:Column(children:[
         Text('Keranjang',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)), Divider(),
         SizedBox(height:150,child:cart.isEmpty?Center(child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(Icons.shopping_cart_outlined,size:40,color:Colors.grey),Text('Keranjang kosong')])):ListView(children:cart.map((e)=>Card(child:Padding(padding:EdgeInsets.all(8),child:Row(children:[CircleAvatar(radius:18,backgroundColor:Colors.red.shade100,child:Text(inisial2(e.p.nama),style:TextStyle(fontSize:11,fontWeight:FontWeight.bold))),SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(e.p.nama,style:TextStyle(fontWeight:FontWeight.bold)),Text('${e.qty} x Rp${e.p.harga} = Rp${e.qty*e.p.harga}',style:TextStyle(fontSize:12))])),IconButton(icon:Icon(Icons.remove_circle_outline),onPressed:()=>setState(()=>e.qty>1?e.qty--:cart.remove(e))),Text('${e.qty}',style:TextStyle(fontWeight:FontWeight.bold)),IconButton(icon:Icon(Icons.add_circle_outline),onPressed:()=>setState(()=>e.qty++)),IconButton(icon:Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>setState(()=>cart.remove(e)))])))).toList())),
@@ -174,7 +163,6 @@ class _HomeState extends State<HomePage>{
       ])))),
     ]));
   }
-
   Widget produkPage(){
     return Padding(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[Text('Produk & Stok',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),Spacer(),ElevatedButton.icon(icon:Icon(Icons.add),label:Text('Tambah Produk'),onPressed:()=>_produkDialog(),style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))]),
