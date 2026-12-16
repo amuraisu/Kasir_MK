@@ -13,13 +13,17 @@ jobs:
         with:
           flutter-version: '3.24.5'
           channel: 'stable'
-      - run: java -version
       - run: cp lib/main.dart /tmp/main.dart.bak
       - run: cp pubspec.yaml /tmp/pubspec.bak
       - run: flutter create --project-name mazaya_pos --org com.mazayakitchen.pos .
       - run: cp /tmp/main.dart.bak lib/main.dart
       - run: cp /tmp/pubspec.bak pubspec.yaml
       - run: flutter pub get
+      - run: |
+          FILE=$(find ~/.pub-cache -path "*blue_thermal_printer*/android/build.gradle" | head -1)
+          echo "Patching $FILE"
+          grep -q "namespace" "$FILE" || sed -i "s/^android {/android {\n    namespace 'com.example.blue_thermal_printer'/" "$FILE"
+          cat "$FILE"
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
