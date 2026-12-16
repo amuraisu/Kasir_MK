@@ -61,7 +61,7 @@ class _HomeState extends State<HomePage>{
   TextEditingController pengNamaCtrl=TextEditingController();
   TextEditingController pengNominalCtrl=TextEditingController();
 
-  int get cartTotal=>cart.fold(0,(s,e)=>s+e.p.qty*e.p.harga);
+  int get cartTotal=>cart.fold<int>(0,(s,e)=>s+e.p.qty*e.p.harga);
   int get totalSetelahDiskon=>(cartTotal*(1-diskon/100)).round();
 
   Future<void> pickLogo() async{
@@ -184,8 +184,8 @@ class _HomeState extends State<HomePage>{
     );
   }
   Widget dashboardPage(){
-    int hariIni=riwayat.where((t)=>t.waktu.day==DateTime.now().day).fold(0,(s,e)=>s+e.total);
-    int totalPeng=pengeluaranList.fold(0,(s,e)=>s+(e['nominal'] as int));
+    int hariIni=riwayat.where((t)=>t.waktu.day==DateTime.now().day).fold<int>(0,(s,e)=>s+e.total);
+    int totalPeng=pengeluaranList.fold<int>(0,(s,e)=>s+(e['nominal'] as int));
     return Padding(
       padding:EdgeInsets.all(16),
       child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -278,8 +278,8 @@ class _HomeState extends State<HomePage>{
     );
   }
   Widget settlePage(){
-    int omzet=riwayat.fold(0,(s,e)=>s+e.total);
-    int peng=pengeluaranList.fold(0,(s,e)=>s+(e['nominal'] as int));
+    int omzet=riwayat.fold<int>(0,(s,e)=>s+e.total);
+    int peng=pengeluaranList.fold<int>(0,(s,e)=>s+(e['nominal'] as int));
     int bersih=omzet-peng;
     return Padding(
       padding:EdgeInsets.all(16),
@@ -310,7 +310,7 @@ class _HomeState extends State<HomePage>{
   Widget laporanPage(){
     Map<String,int> perMetode={};
     for(var t in riwayat){ perMetode[t.metode]=(perMetode[t.metode]??0)+t.total; }
-    int total=riwayat.fold(0,(s,e)=>s+e.total);
+    int total=riwayat.fold<int>(0,(s,e)=>s+e.total);
     return Padding(
       padding:EdgeInsets.all(16),
       child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
