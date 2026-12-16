@@ -9,6 +9,11 @@ jobs:
         with:
           flutter-version: '3.22.0'
           channel: 'stable'
+      - run: cp lib/main.dart /tmp/main.dart.bak
+      - run: cp pubspec.yaml /tmp/pubspec.bak
+      - run: flutter create --project-name mazaya_pos --org com.mazayakitchen.pos .
+      - run: cp /tmp/main.dart.bak lib/main.dart
+      - run: cp /tmp/pubspec.bak pubspec.yaml
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
