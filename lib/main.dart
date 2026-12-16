@@ -83,17 +83,27 @@ class _HomeState extends State<HomePage>{
   void _addUser(){ String n=''; String r='Kasir'; showDialog(context:context,builder:(_)=>AlertDialog(title:Text('Tambah Pengguna'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(decoration:InputDecoration(labelText:'Nama'),onChanged:(v)=>n=v),DropdownButton<String>(value:r,items:['Owner','Manager','Kasir'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v){ if(v!=null) r=v; })]),actions:[ElevatedButton(onPressed:(){ if(n.isEmpty) return; setState(()=>users.add(Usr(n,r))); Navigator.pop(context); },child:Text('Simpan'))])); }
   void _produkDialog({Produk? edit}){
     String kode=edit?.kode??''; String n=edit?.nama??''; String k=edit?.kategori??'Makanan'; String h=edit?.harga.toString()??''; String stk=edit?.stok.toString()??'0'; String satuan=edit?.satuan??'Porsi'; bool unl=edit?.unlimited??false;
+    TextEditingController kodeC=TextEditingController(text:kode);
+    TextEditingController namaC=TextEditingController(text:n);
+    TextEditingController katC=TextEditingController(text:k);
+    TextEditingController hargaC=TextEditingController(text:h);
+    TextEditingController stokC=TextEditingController(text:stk);
     showDialog(context:context,builder:(_)=>StatefulBuilder(builder:(ctx,setD)=>AlertDialog(
       title:Text(edit==null?'Tambah Menu':'Edit Menu: ${edit.nama}'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(decoration:InputDecoration(labelText:'Kode Produk (cth CR001)'),controller:TextEditingController(text:kode),onChanged:(v)=>kode=v),
-        TextField(decoration:InputDecoration(labelText:'Nama Menu'),controller:TextEditingController(text:n),onChanged:(v)=>n=v),
-        DropdownButton<String>(value:k,isExpanded:true,items:['Makanan','Minuman','Snack','Lainnya'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>setD(()=>k=v!)),
-        TextField(decoration:InputDecoration(labelText:'Harga Jual (Rp)'),keyboardType:TextInputType.number,controller:TextEditingController(text:h),onChanged:(v)=>h=v),
-        DropdownButton<String>(value:satuan,isExpanded:true,items:['Porsi','Pcs','Gelas','Bungkus','Kg','Box'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>setD(()=>satuan=v!)),
-        TextField(decoration:InputDecoration(labelText:'Stok'),keyboardType:TextInputType.number,controller:TextEditingController(text:stk),onChanged:(v)=>stk=v),
+        TextField(decoration:InputDecoration(labelText:'Kode Produk (cth CR001)'),controller:kodeC,onChanged:(v)=>kode=v),
+        TextField(decoration:InputDecoration(labelText:'Nama Menu'),controller:namaC,onChanged:(v)=>setD(()=>n=v)),
+        SizedBox(height:8),
+        TextField(decoration:InputDecoration(labelText:'Kategori - ketik bebas, cth: Makanan / Minuman / Gorengan',border:OutlineInputBorder()),controller:katC,onChanged:(v)=>setD(()=>k=v)),
+        SizedBox(height:6),
+        Wrap(spacing:6,runSpacing:4,children:['Makanan','Minuman','Snack','Gorengan','Lainnya'].map((c)=>ActionChip(label:Text(c),onPressed:(){ katC.text=c; setD(()=>k=c); })).toList()),
+        SizedBox(height:8),
+        DropdownButton<String>(value:satuan,isExpanded:true,items:['Porsi','Pcs','Gelas','Bungkus','Kg','Box'].map((e)=>DropdownMenuItem(value:e,child:Text('Satuan: $e'))).toList(),onChanged:(v)=>setD(()=>satuan=v!)),
+        TextField(decoration:InputDecoration(labelText:'Harga Jual (Rp)'),keyboardType:TextInputType.number,controller:hargaC,onChanged:(v)=>h=v),
+        TextField(decoration:InputDecoration(labelText:'Stok'),keyboardType:TextInputType.number,controller:stokC,onChanged:(v)=>stk=v),
         SwitchListTile(title:Text('Stok Unlimited'),value:unl,onChanged:(v)=>setD(()=>unl=v)),
-        SizedBox(height:6), Text('Inisial otomatis: ${inisial2(n.isEmpty?'--':n)}',style:TextStyle(fontWeight:FontWeight.bold)),
+        SizedBox(height:6), Text('Kategori terpilih: $k',style:TextStyle(fontWeight:FontWeight.bold)),
+        Text('Inisial otomatis: ${inisial2(n.isEmpty?'--':n)}',style:TextStyle(fontWeight:FontWeight.bold)),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(context),child:Text('Batal')),ElevatedButton(onPressed:(){ if(n.isEmpty) return; setState((){ String kodeFinal=kode.isEmpty?'P'+(produk.length+1).toString().padLeft(3,'0'):kode; if(edit==null){ produk.add(Produk(kode:kodeFinal,nama:n,kategori:k,harga:int.tryParse(h)??0,stok:int.tryParse(stk)??0,unlimited:unl,satuan:satuan)); } else { edit.kode=kodeFinal; edit.nama=n; edit.kategori=k; edit.harga=int.tryParse(h)??edit.harga; edit.satuan=satuan; edit.stok=int.tryParse(stk)??edit.stok; edit.unlimited=unl; } }); Navigator.pop(context); },child:Text('Simpan'))],
     )));
@@ -111,7 +121,7 @@ class _HomeState extends State<HomePage>{
         Container(padding:EdgeInsets.symmetric(horizontal:10,vertical:4),decoration:BoxDecoration(color:Colors.white24,borderRadius:BorderRadius.circular(20)),child:Text('Role: $currentRole',style:TextStyle(color:Colors.white,fontSize:12))),
         SizedBox(height:16),
         Expanded(child:ListView(children:[sideBtn(0,'Dashboard',Icons.dashboard),sideBtn(1,'Kasir',Icons.point_of_sale),sideBtn(2,'Produk & Stok',Icons.inventory_2),sideBtn(3,'Pengeluaran',Icons.money_off),sideBtn(4,'Settle Shift',Icons.calculate),sideBtn(5,'Riwayat',Icons.history),sideBtn(6,'Laporan',Icons.bar_chart),sideBtn(7,'Pengguna',Icons.people),sideBtn(8,'Pengaturan',Icons.settings),sideBtn(9,'Target & Bonus Owner',Icons.emoji_events)])),
-        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v7',style:TextStyle(color:Colors.white54,fontSize:11))),
+        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v7.1',style:TextStyle(color:Colors.white54,fontSize:11))),
       ])),
       Expanded(child:Container(color:Color(0xFFF5F5F5),child: nav==0?dashboardPage():nav==1?kasirPage():nav==2?produkPage():nav==3?pengeluaranPage():nav==4?settlePage():nav==5?riwayatPage():nav==6?laporanPage():nav==7?penggunaPage():nav==8?pengaturanPage():ownerPage())),
     ]));
@@ -138,7 +148,7 @@ class _HomeState extends State<HomePage>{
         Expanded(child:GridView.count(crossAxisCount:3,crossAxisSpacing:10,mainAxisSpacing:10,children:tampil.map((p)=>InkWell(onTap:()=>addToCart(p),child:Card(child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[CircleAvatar(radius:24,backgroundColor:Colors.red.shade100,child:Text(inisial2(p.nama),style:TextStyle(fontWeight:FontWeight.w900))),SizedBox(height:8),Text(p.nama,textAlign:TextAlign.center,style:TextStyle(fontWeight:FontWeight.bold)),Text('${p.kode} - ${p.satuan}'),Text('Rp${p.harga}'),Text('Stok: ${p.unlimited?'x':p.stok}',style:TextStyle(color:Colors.grey,fontSize:12))])))).toList())),
       ])),
       SizedBox(width:12),
-      Container(width:320,child:Card(child:Padding(padding:EdgeInsets.all(12),child:Column(children:[
+      Container(width:320,child:SingleChildScrollView(child:Card(child:Padding(padding:EdgeInsets.all(12),child:Column(children:[
         Text('Keranjang',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)), Divider(),
         SizedBox(height:150,child:cart.isEmpty?Center(child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(Icons.shopping_cart_outlined,size:40,color:Colors.grey),Text('Keranjang kosong')])):ListView(children:cart.map((e)=>Card(child:Padding(padding:EdgeInsets.all(8),child:Row(children:[CircleAvatar(radius:18,backgroundColor:Colors.red.shade100,child:Text(inisial2(e.p.nama),style:TextStyle(fontSize:11,fontWeight:FontWeight.bold))),SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(e.p.nama,style:TextStyle(fontWeight:FontWeight.bold)),Text('${e.qty} x Rp${e.p.harga} = Rp${e.qty*e.p.harga}',style:TextStyle(fontSize:12))])),IconButton(icon:Icon(Icons.remove_circle_outline),onPressed:()=>setState(()=>e.qty>1?e.qty--:cart.remove(e))),Text('${e.qty}',style:TextStyle(fontWeight:FontWeight.bold)),IconButton(icon:Icon(Icons.add_circle_outline),onPressed:()=>setState(()=>e.qty++)),IconButton(icon:Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>setState(()=>cart.remove(e)))])))).toList())),
         if(cart.isNotEmpty) TextButton.icon(icon:Icon(Icons.delete_sweep),label:Text('Kosongkan'),onPressed:()=>setState(()=>cart.clear())),
@@ -160,7 +170,8 @@ class _HomeState extends State<HomePage>{
         Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Total'),Text('Rp$totalSetelahDiskon',style:TextStyle(fontWeight:FontWeight.w900,fontSize:16))]),
         SizedBox(height:10),
         SizedBox(width:double.infinity,height:50,child:ElevatedButton(onPressed:checkout,child:Text('BAYAR + PRINT'),style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))),
-      ])))),
+        SizedBox(height:20),
+      ])))))),
     ]));
   }
   Widget produkPage(){
