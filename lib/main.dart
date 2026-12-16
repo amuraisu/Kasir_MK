@@ -363,6 +363,140 @@ class _HomeState extends State<HomePage>{
   Widget pengaturanPage(){
     return SingleChildScrollView(
       padding:EdgeInsets.all(16),
+      child:Column(crossAxisAlignment:CrossAxisAlignmentr).toList();
+    return Padding(
+      padding:EdgeInsets.all(14),
+      child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Expanded(flex:2,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Row(children:kats.map((k)=>Padding(padding:EdgeInsets.only(right:8),child:ChoiceChip(label:Text(k),selected:kategoriFilter==k,onSelected:(_)=>setState(()=>kategoriFilter=k)))).toList()),
+          SizedBox(height:12),
+          Expanded(child:GridView.count(crossAxisCount:3,crossAxisSpacing:10,mainAxisSpacing:10,children:tampil.map((p)=>InkWell(onTap:()=>addToCart(p),child:Card(child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[CircleAvatar(radius:22,backgroundColor:Colors.red.shade100,child:Text(p.nama[0],style:TextStyle(fontWeight:FontWeight.w900))),SizedBox(height:8),Text(p.nama,textAlign:TextAlign.center,style:TextStyle(fontWeight:FontWeight.bold)),Text('Rp${p.harga}'),Text('Stok: ${p.unlimited?'∞':p.stok}',style:TextStyle(color:Colors.grey,fontSize:12))])))).toList())),
+        ])),
+        SizedBox(width:12),
+        Expanded(flex:1,child:Card(child:Padding(padding:EdgeInsets.all(12),child:Column(children:[
+          Text('Keranjang',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
+          Divider(),
+          Expanded(child:cart.isEmpty?Center(child:Text('Keranjang kosong')):ListView(children:cart.map((e)=>ListTile(title:Text(e.p.nama),subtitle:Text('${e.qty} x Rp${e.p.harga}'),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:Icon(Icons.remove),onPressed:()=>setState(()=>e.qty>1?e.qty--:cart.remove(e))),Text('${e.qty}'),IconButton(icon:Icon(Icons.add),onPressed:()=>setState(()=>e.qty++))]))).toList())),
+          Row(children:[Text('Diskon %'),SizedBox(width:8),Expanded(child:TextField(keyboardType:TextInputType.number,decoration:InputDecoration(hintText:'0'),onChanged:(v)=>setState(()=>diskon=double.tryParse(v)??0)))]),
+          SizedBox(height:8),
+          Row(children:[Text('Metode:'),SizedBox(width:8),Expanded(child:DropdownButton<String>(value:metodeBayar,isExpanded:true,items:['Tunai','QRIS','Debit','Transfer','E-Wallet'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>setState(()=>metodeBayar=v!)))]),
+          TextField(controller:bayarCtrl,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'Bayar (Rp)')),
+          SizedBox(height:10),
+          Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Total'),Text('Rp$totalSetelahDiskon',style:TextStyle(fontWeight:FontWeight.w900,fontSize:16))]),
+          SizedBox(height:12),
+          SizedBox(width:double.infinity,height:50,child:ElevatedButton(onPressed:checkout,child:Text('BAYAR + PRINT'),style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))),
+        ])))),
+      ]),
+    );
+  }
+
+  Widget produkPage(){
+    return Padding(
+      padding:EdgeInsets.all(16),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Text('Produk & Stok',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),Spacer(),ElevatedButton.icon(icon:Icon(Icons.add),label:Text('Tambah Produk'),onPressed:(){
+          String n=''; String h=''; String k='Makanan';
+          showDialog(context:context,builder:(_)=>AlertDialog(title:Text('Tambah Produk'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(decoration:InputDecoration(labelText:'Nama'),onChanged:(v)=>n=v),TextField(decoration:InputDecoration(labelText:'Harga'),keyboardType:TextInputType.number,onChanged:(v)=>h=v)]),actions:[ElevatedButton(onPressed:(){ if(n.isEmpty) return; setState(()=>produk.add(Produk(n,k,int.tryParse(h)??0,0))); Navigator.pop(context); },child:Text('Simpan'))]));
+        },style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))]),
+        SizedBox(height:12),
+        Expanded(child:ListView(children:produk.map((p)=>Card(child:ListTile(
+          leading:CircleAvatar(child:Text(p.nama[0])),
+          title:Text(p.nama),subtitle:Text('${p.kategori} • Rp${p.harga}'),
+          trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+            Text('Stok: ${p.unlimited?'∞':p.stok}'),
+            IconButton(icon:Icon(Icons.remove),onPressed:()=>setState(()=>p.stok>0?p.stok--:null)),
+            IconButton(icon:Icon(Icons.add),onPressed:()=>setState(()=>p.stok++)),
+            IconButton(icon:Icon(Icons.delete,color:Colors.red),onPressed:()=>setState(()=>produk.remove(p))),
+          ]),
+        ))).toList())),
+      ]),
+    );
+  }
+
+  Widget pengeluaranPage(){
+    return Padding(
+      padding:EdgeInsets.all(16),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Pengeluaran',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),
+        SizedBox(height:12),
+        Row(children:[
+          Expanded(child:TextField(controller:pengNamaCtrl,decoration:InputDecoration(labelText:'Nama Pengeluaran'))),
+          SizedBox(width:10),
+          Expanded(child:TextField(controller:pengNominalCtrl,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'Nominal Rp'))),
+          SizedBox(width:10),
+          ElevatedButton(onPressed:(){ if(pengNamaCtrl.text.isEmpty) return; setState(()=>pengeluaranList.add({'nama':pengNamaCtrl.text,'nominal':int.tryParse(pengNominalCtrl.text)??0,'waktu':DateTime.now()})); pengNamaCtrl.clear(); pengNominalCtrl.clear(); },child:Text('Tambah'),style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white)),
+        ]),
+        SizedBox(height:12),
+        Expanded(child:ListView(children:pengeluaranList.map((e)=>Card(child:ListTile(title:Text(e['nama']),subtitle:Text(e['waktu'].toString()),trailing:Text('Rp${e['nominal']}',style:TextStyle(fontWeight:FontWeight.bold,color:Colors.red))))).toList())),
+      ]),
+    );
+  }
+
+  Widget settlePage(){
+    int omzet=riwayat.fold(0,(s,e)=>s+e.total);
+    int peng=pengeluaranList.fold(0,(s,e)=>s+(e['nominal'] as int));
+    int bersih=omzet-peng;
+    return Padding(
+      padding:EdgeInsets.all(16),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Settle Shift',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),
+        SizedBox(height:12),
+        Card(child:Padding(padding:EdgeInsets.all(16),child:Column(children:[
+          Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Total Omzet'),Text('Rp$omzet',style:TextStyle(fontWeight:FontWeight.bold))]),
+          Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Total Pengeluaran'),Text('Rp$peng',style:TextStyle(color:Colors.red))]),
+          Divider(),
+          Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Setoran Bersih',style:TextStyle(fontWeight:FontWeight.w900)),Text('Rp$bersih',style:TextStyle(fontWeight:FontWeight.w900,fontSize:18,color:Colors.green))]),
+        ]))),
+        SizedBox(height:12),
+        SizedBox(width:double.infinity,height:50,child:ElevatedButton(onPressed:(){ setState((){
+          riwayat.clear(); pengeluaranList.clear();
+        }); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Shift ditutup, setoran Rp$bersih'))); },child:Text('TUTUP SHIFT & SETOR'),style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))),
+      ]),
+    );
+  }
+
+  Widget riwayatPage(){
+    return Padding(
+      padding:EdgeInsets.all(16),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Riwayat Transaksi',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),
+        SizedBox(height:12),
+        Expanded(child:riwayat.isEmpty?Center(child:Text('Belum ada transaksi')):ListView(children:riwayat.map((t)=>Card(child:ListTile(title:Text(t.items),subtitle:Text('${t.metode} • ${t.waktu}'),trailing:Text('Rp${t.total}',style:TextStyle(fontWeight:FontWeight.bold))))).toList())),
+      ]),
+    );
+  }
+
+  Widget laporanPage(){
+    Map<String,int> perKategori={};
+    for(var t in riwayat){ perKategori[t.metode]=(perKategori[t.metode]??0)+t.total; }
+    int total=riwayat.fold(0,(s,e)=>s+e.total);
+    return Padding(
+      padding:EdgeInsets.all(16),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Laporan',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),
+        SizedBox(height:12),
+        Card(child:Padding(padding:EdgeInsets.all(16),child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Total Penjualan',style:TextStyle(fontWeight:FontWeight.bold)),Text('Rp$total',style:TextStyle(fontWeight:FontWeight.w900,fontSize:18))]))),
+        SizedBox(height:12),
+        Text('Per Metode Bayar',style:TextStyle(fontWeight:FontWeight.bold)),
+        Expanded(child:ListView(children:perKategori.entries.map((e)=>Card(child:ListTile(title:Text(e.key),trailing:Text('Rp${e.value}',style:TextStyle(fontWeight:FontWeight.bold))))).toList())),
+      ]),
+    );
+  }
+
+  Widget penggunaPage(){
+    return Padding(
+      padding:EdgeInsets.all(16),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Text('Pengguna',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),Spacer(),ElevatedButton.icon(icon:Icon(Icons.person_add),label:Text('Tambah'),onPressed:_addUser,style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))]),
+        SizedBox(height:12),
+        Expanded(child:ListView(children:users.map((u)=>Card(child:ListTile(leading:CircleAvatar(child:Text(u.name.isNotEmpty?u.name[0]:'?')),title:Text(u.name),subtitle:Text(u.role),trailing:IconButton(icon:Icon(Icons.delete,color:Colors.red),onPressed:()=>setState(()=>users.remove(u)))))).toList())),
+      ]),
+    );
+  }
+
+  Widget pengaturanPage(){
+    return SingleChildScrollView(
+      padding:EdgeInsets.all(16),
       child:Column(crossAxisAlignment:CrossAxisAlignment)=>setState(()=>cat=e)));}).toList())),
       SizedBox(height:10),
       Expanded(child:GridView.builder(padding:EdgeInsets.symmetric(horizontal:16),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:3,childAspectRatio:0.82,crossAxisSpacing:12,mainAxisSpacing:12),itemCount:all.where((p)=>(cat=='Semua'||p.cat==cat)&&(search.isEmpty||p.name.toLowerCase().contains(search.toLowerCase()))).length,itemBuilder:(_,i){var list=all.where((p)=>(cat=='Semua'||p.cat==cat)&&(search.isEmpty||p.name.toLowerCase().contains(search.toLowerCase()))).toList();var p=list[i];int q=cart[p.name]??0;return InkWell(onTap:()=>setState(()=>cart[p.name]=q+1),child:Container(decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16),boxShadow:[BoxShadow(color:Colors.black12,blurRadius:6)]),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:Container(decoration:BoxDecoration(color:p.color,borderRadius:BorderRadius.vertical(top:Radius.circular(16))),child:Center(child:Text(p.init,style:TextStyle(color:Colors.white,fontSize:28,fontWeight:FontWeight.w900))))),Padding(padding:EdgeInsets.all(8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(p.cat.toUpperCase(),style:TextStyle(fontSize:10,color:Colors.grey)),Text(p.name,style:TextStyle(fontWeight:FontWeight.bold,fontSize:13)),Text(fmt(p.price),style:TextStyle(fontWeight:FontWeight.bold,color:Colors.orange.shade800)),Text(p.unlimited?'Unlimited • Selalu Tersedia':'Stok: ${p.stock}',style:TextStyle(fontSize:10,color:Colors.green.shade800))]))])));}))),
