@@ -22,7 +22,7 @@ class Usr{ String name; String role; Usr(this.name,this.role); }
 class Transaksi{
   String items; int total; int bayar; String metode; DateTime waktu; String kategori;
   int totalQty; Map<String,int> qtyMap; Map<String,int> omsetMap; Map<String,String> katMap; String kasir;
-  Transaksi(this.items,this.total,this.bayar,this.metode,this.waktu,this.kategori,{this.totalQty=0,Map<String,int>? qtyMap,Map<String,int>? omsetMap,Map<String,String>? katMap,this.kasir=''});
+  Transaksi(this.items,this.total,this.bayar,this.metode,this.waktu,this.kategori,{this.totalQty=0,Map<String,int>? qm,Map<String,int>? om,Map<String,String>? km,this.kasir=''}) : qtyMap = qm ?? {}, omsetMap = om ?? {}, katMap = km ?? {};
 }
 class HomePage extends StatefulWidget{ @override State<HomePage> createState()=>_HomeState(); }
 class _HomeState extends State<HomePage>{
@@ -117,7 +117,7 @@ class _HomeState extends State<HomePage>{
     int totalSimpan=totalSetelahDiskon;
     String metodeSimpan=metodeBayar;
     String kasirSimpan='$kasirAktif (${roleKasirAktif()})';
-    setState((){ riwayat.insert(0,Transaksi(isi,totalSimpan,bayar,metodeSimpan,DateTime.now(),kat,totalQty:tq,qtyMap:qm,omsetMap:om,katMap:km,kasir:kasirSimpan)); cart.clear(); bayarCtrl.clear(); diskon=0; });
+    setState((){ riwayat.insert(0,Transaksi(isi,totalSimpan,bayar,metodeSimpan,DateTime.now(),kat,totalQty:tq,qm:qm,om:om,km:km,kasir:kasirSimpan)); cart.clear(); bayarCtrl.clear(); diskon=0; });
     printStruk(isi,totalSimpan,bayar:bayar,metode:metodeSimpan);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Transaksi berhasil & struk dikirim ke printer')));
   }
@@ -153,6 +153,11 @@ class _HomeState extends State<HomePage>{
     DateTime? d=await showDatePicker(context:context,initialDate:dari?lapDari:lapSampai,firstDate:DateTime(2024),lastDate:DateTime(2030));
     if(d!=null) setState(()=>dari?lapDari=d:lapSampai=d);
   }
+  void _onPersonilChanged(bool? v, Usr u){
+    setState((){
+      if(v==true){ shiftPersonil.add(u.name); kasirAktif=u.name; } else { shiftPersonil.remove(u.name); }
+    });
+  }
   Widget logoPreviewBW({double w=90,double h=90}){
     if(logoFile==null) return CircleAvatar(radius:35,backgroundColor:Colors.orange,child:Text('MK',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)));
     if(logoBW){
@@ -169,7 +174,7 @@ class _HomeState extends State<HomePage>{
         Container(padding:EdgeInsets.symmetric(horizontal:10,vertical:4),decoration:BoxDecoration(color:Colors.white24,borderRadius:BorderRadius.circular(20)),child:Text('Role: $currentRole',style:TextStyle(color:Colors.white,fontSize:12))),
         SizedBox(height:16),
         Expanded(child:ListView(children:[sideBtn(0,'Dashboard',Icons.dashboard),sideBtn(1,'Kasir',Icons.point_of_sale),sideBtn(2,'Produk & Stok',Icons.inventory_2),sideBtn(3,'Pengeluaran',Icons.money_off),sideBtn(4,'Settle Shift',Icons.calculate),sideBtn(5,'Riwayat',Icons.history),sideBtn(6,'Laporan',Icons.bar_chart),sideBtn(7,'Pengguna',Icons.people),sideBtn(8,'Pengaturan',Icons.settings),sideBtn(9,'Target & Bonus Owner',Icons.emoji_events)])),
-        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v7.3',style:TextStyle(color:Colors.white54,fontSize:11))),
+        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v7.4',style:TextStyle(color:Colors.white54,fontSize:11))),
       ])),
       Expanded(child:Container(color:Color(0xFFF5F5F5),child: nav==0?dashboardPage():nav==1?kasirPage():nav==2?produkPage():nav==3?pengeluaranPage():nav==4?settlePage():nav==5?riwayatPage():nav==6?laporanPage():nav==7?penggunaPage():nav==8?pengaturanPage():ownerPage())),
     ]));
@@ -284,7 +289,7 @@ class _HomeState extends State<HomePage>{
       SizedBox(height:12),
       if(!shiftAktif) Card(child:Padding(padding:EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text('1. Isi Nama Personil Shift - Nama + Jabatan / Role',style:TextStyle(fontWeight:FontWeight.bold)),
-        ...users.map((u)=>CheckboxListTile(title:Text('${u.name}',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('Jabatan: ${u.role}'),secondary:CircleAvatar(child:Text(inisial2(u.name))),value:shiftPersonil.contains(u.name),onChanged:(v)=>setState(()=>{ if(v==true){ shiftPersonil.add(u.name); kasirAktif=u.name; } else { shiftPersonil.remove(u.name); } }))).toList(),
+        ...users.map((u)=>CheckboxListTile(title:Text('${u.name}',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('Jabatan: ${u.role}'),secondary:CircleAvatar(child:Text(inisial2(u.name))),value:shiftPersonil.contains(u.name),onChanged:(v)=>_onPersonilChanged(v,u))).toList(),
         SizedBox(height:8), Text('2. Modal Awal Shift (Rp)',style:TextStyle(fontWeight:FontWeight.bold)),
         TextField(controller:modalCtrl,keyboardType:TextInputType.number,decoration:InputDecoration(prefixText:'Rp ',border:OutlineInputBorder(),hintText:'cth 200000'),onChanged:(v)=>modalAwal=int.tryParse(v)??0),
         SizedBox(height:12),
@@ -337,7 +342,7 @@ class _HomeState extends State<HomePage>{
     return SingleChildScrollView(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Laporan MTD / YTD / Tanggal',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),
       SizedBox(height:10),
-      Wrap(spacing:8,children:[ElevatedButton(onPressed:()=>setState(()=>{ lapDari=DateTime(DateTime.now().year,DateTime.now().month,1), lapSampai=DateTime.now() }),child:Text('MTD (Bulan Ini)'),style:ElevatedButton.styleFrom(backgroundColor:Colors.blue)),ElevatedButton(onPressed:()=>setState(()=>{ lapDari=DateTime(DateTime.now().year,1,1), lapSampai=DateTime.now() }),child:Text('YTD (Tahun Ini)'),style:ElevatedButton.styleFrom(backgroundColor:Colors.green))]),
+      Wrap(spacing:8,children:[ElevatedButton(onPressed:(){ setState((){ lapDari=DateTime(DateTime.now().year,DateTime.now().month,1); lapSampai=DateTime.now(); }); },child:Text('MTD (Bulan Ini)'),style:ElevatedButton.styleFrom(backgroundColor:Colors.blue)),ElevatedButton(onPressed:(){ setState((){ lapDari=DateTime(DateTime.now().year,1,1); lapSampai=DateTime.now(); }); },child:Text('YTD (Tahun Ini)'),style:ElevatedButton.styleFrom(backgroundColor:Colors.green))]),
       SizedBox(height:10),
       Row(children:[Expanded(child:OutlinedButton.icon(icon:Icon(Icons.date_range),label:Text('Dari: ${lapDari.toString().substring(0,10)}'),onPressed:()=>_pickDate(true))),SizedBox(width:8),Expanded(child:OutlinedButton.icon(icon:Icon(Icons.date_range),label:Text('Sampai: ${lapSampai.toString().substring(0,10)}'),onPressed:()=>_pickDate(false)))]),
       SizedBox(height:10),
