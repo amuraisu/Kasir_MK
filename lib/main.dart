@@ -11,7 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-void main() async{ WidgetsFlutterBinding.ensureInitialized(); try{ await Firebase.initializeApp(); }catch(_){} runApp(MazayaApp()); }
+void main() async{ WidgetsFlutterBinding.ensureInitialized(); try{ await Firebase.initializeApp(); }catch(e){ print('FIREBASE INIT GAGAL: $e'); } runApp(MazayaApp()); }
 class MazayaApp extends StatelessWidget{
   @override Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,title:'Mazaya Kitchen POS',theme:ThemeData(primarySwatch:Colors.red,useMaterial3:false),home:HomePage());
 }
@@ -70,7 +70,7 @@ class _HomeState extends State<HomePage>{
   Future<void> _uploadCloud(String data) async{
     if(_applyingRemote || data==_lastData) return;
     _lastData=data; _lastTs=DateTime.now().millisecondsSinceEpoch;
-    try{ await FirebaseFirestore.instance.collection('mazaya').doc('main').set({'data':data,'deviceId':_deviceId,'clientTs':_lastTs,'updatedAt':FieldValue.serverTimestamp(),'cabang':cabang});
+    try{ if(Firebase.apps.isEmpty) await Firebase.initializeApp(); await FirebaseFirestore.instance.collection('mazaya').doc('main').set({'data':data,'deviceId':_deviceId,'clientTs':_lastTs,'updatedAt':FieldValue.serverTimestamp(),'cabang':cabang});
       if(mounted && cloudStatus!='Cloud: ONLINE tersinkron') super.setState(()=>cloudStatus='Cloud: ONLINE tersinkron ${DateTime.now().toString().substring(11,19)}');
       _pendingCloud=false;
     }catch(e){ _pendingCloud=true; _lastData=''; if(mounted) super.setState(()=>cloudStatus='Cloud GAGAL: $e'); }
@@ -346,7 +346,7 @@ class _HomeState extends State<HomePage>{
         Container(padding:EdgeInsets.symmetric(horizontal:10,vertical:4),decoration:BoxDecoration(color:Colors.white24,borderRadius:BorderRadius.circular(20)),child:Text('Role: $currentRole',style:TextStyle(color:Colors.white,fontSize:12))),
         SizedBox(height:16),
         Expanded(child:ListView(children:[sideBtn(0,'Dashboard',Icons.dashboard),sideBtn(1,'Kasir',Icons.point_of_sale),sideBtn(2,'Produk & Stok',Icons.inventory_2),sideBtn(3,'Pengeluaran',Icons.money_off),sideBtn(4,'Settle Shift',Icons.calculate),sideBtn(5,'Riwayat',Icons.history),sideBtn(6,'Laporan',Icons.bar_chart),sideBtn(7,'Pengguna',Icons.people),sideBtn(8,'Pengaturan',Icons.settings),sideBtn(9,'Target & Bonus Owner',Icons.emoji_events),sideBtn(10,'Sinkron Online',Icons.sync)])),
-        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v8.0 - Sinkron Online',style:TextStyle(color:Colors.white54,fontSize:11))),
+        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v8.1 - Sinkron Online',style:TextStyle(color:Colors.white54,fontSize:11))),
       ])),
       Expanded(child:Container(color:Color(0xFFF5F5F5),child: nav==0?dashboardPage():nav==1?kasirPage():nav==2?produkPage():nav==3?pengeluaranPage():nav==4?settlePage():nav==5?riwayatPage():nav==6?laporanPage():nav==7?penggunaPage():nav==8?pengaturanPage():nav==10?sinkronPage():ownerPage())),
     ]));
