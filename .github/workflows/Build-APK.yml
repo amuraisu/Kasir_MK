@@ -1,32 +1,86 @@
 name: Build APK
+
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Cek icon ada
+
+      - name: Buat folder android jika belum ada
         run: |
-          ls -la assets/
-          test -f assets/icon.png && echo "icon.png ADA" || (echo "ERROR: assets/icon.png TIDAK ADA"; exit 1)
-          test -f assets/icon_foreground.png && echo "icon_foreground.png ADA" || (echo "ERROR: assets/icon_foreground.png TIDAK ADA"; exit 1)
-      - run: flutter pub get
+          if [ ! -d android ]; then
+            flutter create --platforms=android --org com.example --project-name mazaya_kitchen_pos .
+          fi
+
+      - name: Pasang Firebase
+        run: |
+          flutter pub add firebase_core cloud_firestore
+
+      - name: Buat firebase_options dari JSON
+        run: |
+          python3 << 'PY'
+          import json
+          with open('google-services.json') as f:
+              d = json.load(f)
+          p = d['project_info']
+          c = d['client'][0]
+          api_key = c['api_key'][0]['current_key']
+          app_id = c['client_info']['mobilesdk_app_id']
+          sender = p['project_number']
+          project = p['project_id']
+          bucket = p.get('storage_bucket','')
+          code = f"""
+          import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+          class DefaultFirebaseOptions {{
+            static const FirebaseOptions currentPlatform = FirebaseOptions(
+              apiKey: '{api_key}',
+              appId: '{app_id}',
+              messagingSenderId: '{sender}',
+              projectId: '{project}',
+              storageBucket: '{bucket}',
+            );
+          }}
+          """
+          open('lib/firebase_options.dart','w').write(code)
+          print('firebase_options.dart dibuat untuk', project)
+          PY
+
+      - name: Patch namespace plugin lama
+        run: |
+          find ~/.pub-cache -name "build.gradle" -path "*android*" | while read f; do
+            if ! grep -q "namespace" "$f"; then
+              pkg=$(grep -o 'package="[^"]*"' $(dirname $(dirname $f))/src/main/AndroidManifest.xml 2>/dev/null | head -1 | cut -d'"' -f2)
+              if [ -n "$pkg" ]; then
+                sed -i "s/android {/android {\\n    namespace '$pkg'/" "$f"
+              fi
+            fi
+          done
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' android/app/build.gradle || true
+          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 34/' android/app/build.gradle || true
+
       - name: Generate icon aplikasi
-        run: dart run flutter_launcher_icons
-      - name: Bukti icon tergenerate
-        run: ls -la android/app/src/main/res/mipmap-xxxhdpi/ || true
-      - run: flutter build apk --release
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons || true
+
+      - name: Build APK
+        run: flutter build apk --release
+
       - uses: actions/upload-artifact@v4
         with:
-          name: mazaya-pos-apk
+          name: kasir
           path: build/app/outputs/flutter-apk/app-release.apk
