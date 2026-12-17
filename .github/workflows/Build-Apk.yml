@@ -21,9 +21,8 @@ jobs:
           ls -la
           [ -d Assets ] && mv Assets assets || true
           [ -f Pubspec.yaml ] && mv Pubspec.yaml pubspec.yaml || true
-          [ -f assets/Icon.png ] && rm -f assets/Icon.png || true
           ls -la assets/
-          file assets/icon.png assets/icon_foreground.png
+          test -f google-services.json && echo "google-services.json ADA" || (echo "ERROR google-services.json TIDAK ADA di root repo"; exit 1)
       - name: Buat folder android jika belum ada
         run: |
           if [ ! -d android ]; then
@@ -34,6 +33,37 @@ jobs:
             cp /tmp/backup/lib/main.dart lib/main.dart
             cp /tmp/backup/pubspec.yaml pubspec.yaml
           fi
+      - name: Pasang Firebase
+        run: |
+          cp google-services.json android/app/google-services.json
+          python3 - << 'PY'
+          import re,os
+          # settings.gradle: tambah plugin google-services
+          for p in ['android/settings.gradle','android/settings.gradle.kts']:
+              if os.path.exists(p):
+                  s=open(p).read()
+                  if 'google-services' not in s:
+                      s=s.replace('id "dev.flutter.flutter-plugin-loader" version "1.0.0"','id "dev.flutter.flutter-plugin-loader" version "1.0.0"\n    id "com.google.gms.google-services" version "4.4.2" apply false')
+                      open(p,'w').write(s); print('patched',p)
+          # app build.gradle: apply plugin
+          for p in ['android/app/build.gradle','android/app/build.gradle.kts']:
+              if os.path.exists(p):
+                  s=open(p).read()
+                  if 'google-services' not in s:
+                      if 'plugins {' in s:
+                          s=re.sub(r'plugins \{', 'plugins {\n    id "com.google.gms.google-services"', s, count=1)
+                      else:
+                          s += "\napply plugin: 'com.google.gms.google-services'\n"
+                      open(p,'w').write(s); print('patched',p)
+          # root build.gradle lama: classpath
+          p='android/build.gradle'
+          if os.path.exists(p):
+              s=open(p).read()
+              if 'google-services' not in s and 'dependencies {' in s:
+                  s=s.replace('dependencies {',"dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'",1)
+                  open(p,'w').write(s); print('patched root')
+          PY
+          ls -la android/app/google-services.json
       - run: flutter pub get
       - name: Patch namespace plugin lama
         run: |
@@ -41,19 +71,15 @@ jobs:
           import os, re, glob
           for gradle in glob.glob(os.path.expanduser('~/.pub-cache/hosted/pub.dev/*/android/build.gradle')):
               txt=open(gradle).read()
-              if 'namespace' in txt:
-                  continue
+              if 'namespace' in txt: continue
               manifest=os.path.join(os.path.dirname(gradle),'src/main/AndroidManifest.xml')
               pkg=None
               if os.path.exists(manifest):
                   m=re.search(r'package="([^"]+)"', open(manifest).read())
                   if m: pkg=m.group(1)
-              if not pkg:
-                  pkg='com.example.'+os.path.basename(os.path.dirname(os.path.dirname(gradle))).split('-')[0].replace('-','_')
+              if not pkg: pkg='com.example.plugin'
               txt2=re.sub(r'android\s*\{', 'android {\n    namespace "'+pkg+'"', txt, count=1)
-              if txt2!=txt:
-                  open(gradle,'w').write(txt2)
-                  print('patched', gradle, pkg)
+              if txt2!=txt: open(gradle,'w').write(txt2); print('patched',gradle,pkg)
           PY
       - name: Generate icon aplikasi
         run: dart run flutter_launcher_icons
