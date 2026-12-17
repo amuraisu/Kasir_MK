@@ -11,7 +11,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-void main() async{ WidgetsFlutterBinding.ensureInitialized(); try{ await Firebase.initializeApp(); }catch(e){ print('FIREBASE INIT GAGAL: $e'); } runApp(MazayaApp()); }
+import 'firebase_options.dart';
+void main() async{ WidgetsFlutterBinding.ensureInitialized(); try{ await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform); }catch(e){ print('FIREBASE INIT GAGAL: $e'); } runApp(MazayaApp()); }
 class MazayaApp extends StatelessWidget{
   @override Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,title:'Mazaya Kitchen POS',theme:ThemeData(primarySwatch:Colors.red,useMaterial3:false),home:HomePage());
 }
@@ -48,7 +49,7 @@ class _HomeState extends State<HomePage>{
       'produk':produk.map((p)=>{'kode':p.kode,'nama':p.nama,'kategori':p.kategori,'harga':p.harga,'stok':p.stok,'unlimited':p.unlimited,'satuan':p.satuan}).toList(),
       'riwayat':riwayat.map((x)=>{'items':x.items,'total':x.total,'bayar':x.bayar,'metode':x.metode,'waktu':x.waktu.toIso8601String(),'kategori':x.kategori,'totalQty':x.totalQty,'qtyMap':x.qtyMap,'omsetMap':x.omsetMap,'katMap':x.katMap,'kasir':x.kasir}).toList(),
       'pengeluaran':pengeluaranList.map((e)=>{'nama':e['nama'],'nominal':e['nominal'],'waktu':(e['waktu'] as DateTime).toIso8601String()}).toList(),
-      'historySettle':historySettle.map((h)=>{'waktu':(h['waktu'] as DateTime).toIso8601String(),'omzet':h['omzet'],'settle':h['settle'],'personil':h['personil'],'bonusHarian':h['bonusHarian'],'modal':h['modal'],'gaji':h['gaji']}).toList(),
+      'historySettle':historySettle.map((h)=>{'waktu':(h['waktu'] as DateTime).toIso8601String(),'omzet':h['omzet'],'settle':h['settle'],'personil':h['personil'],'bonusHarian':h['bonusHarian'],'omsetPerPersonil':h['omsetPerPersonil']??0,'insentifPerPersonil':h['insentifPerPersonil']??0,'modal':h['modal'],'gaji':h['gaji']}).toList(),
     };
   }
   bool _savePending=false;
@@ -70,7 +71,7 @@ class _HomeState extends State<HomePage>{
   Future<void> _uploadCloud(String data) async{
     if(_applyingRemote || data==_lastData) return;
     _lastData=data; _lastTs=DateTime.now().millisecondsSinceEpoch;
-    try{ if(Firebase.apps.isEmpty) await Firebase.initializeApp(); await FirebaseFirestore.instance.collection('mazaya').doc('main').set({'data':data,'deviceId':_deviceId,'clientTs':_lastTs,'updatedAt':FieldValue.serverTimestamp(),'cabang':cabang});
+    try{ if(Firebase.apps.isEmpty) await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform); await FirebaseFirestore.instance.collection('mazaya').doc('main').set({'data':data,'deviceId':_deviceId,'clientTs':_lastTs,'updatedAt':FieldValue.serverTimestamp(),'cabang':cabang});
       if(mounted && cloudStatus!='Cloud: ONLINE tersinkron') super.setState(()=>cloudStatus='Cloud: ONLINE tersinkron ${DateTime.now().toString().substring(11,19)}');
       _pendingCloud=false;
     }catch(e){ _pendingCloud=true; _lastData=''; if(mounted) super.setState(()=>cloudStatus='Cloud GAGAL: $e'); }
@@ -89,7 +90,7 @@ class _HomeState extends State<HomePage>{
           if(m['produk']!=null) produk=(m['produk'] as List).map((p)=>Produk(kode:p['kode'],nama:p['nama'],kategori:p['kategori'],harga:p['harga'],stok:p['stok'],unlimited:p['unlimited']??false,satuan:p['satuan']??'Porsi')).toList();
           if(m['riwayat']!=null) riwayat=(m['riwayat'] as List).map((x)=>Transaksi(x['items'],x['total'],x['bayar'],x['metode'],DateTime.parse(x['waktu']),x['kategori'],totalQty:x['totalQty']??0,qm:Map<String,int>.from(x['qtyMap']??{}),om:Map<String,int>.from(x['omsetMap']??{}),km:Map<String,String>.from(x['katMap']??{}),kasir:x['kasir']??'')).toList();
           if(m['pengeluaran']!=null) pengeluaranList=(m['pengeluaran'] as List).map((e)=>{'nama':e['nama'],'nominal':e['nominal'],'waktu':DateTime.parse(e['waktu'])}).toList();
-          if(m['historySettle']!=null) historySettle=(m['historySettle'] as List).map((h)=>{'waktu':DateTime.parse(h['waktu']),'omzet':h['omzet'],'settle':h['settle'],'personil':List<String>.from(h['personil']??[]),'bonusHarian':h['bonusHarian'],'modal':h['modal'],'gaji':h['gaji']}).toList();
+          if(m['historySettle']!=null) historySettle=(m['historySettle'] as List).map((h)=>{'waktu':DateTime.parse(h['waktu']),'omzet':h['omzet'],'settle':h['settle'],'personil':List<String>.from(h['personil']??[]),'bonusHarian':h['bonusHarian'],'omsetPerPersonil':h['omsetPerPersonil']??0,'insentifPerPersonil':h['insentifPerPersonil']??0,'modal':h['modal'],'gaji':h['gaji']}).toList();
     });
   }
   Future<void> _loadData() async{
@@ -207,6 +208,9 @@ class _HomeState extends State<HomePage>{
   Map<String,int> akumulasiBulanan={}; List<Map<String,dynamic>> historySettle=[]; String settleTerakhir='Belum ada settle hari ini';
   int get omsetShift=>riwayat.fold<int>(0,(a,e)=>a+e.total)-omsetAwalShift;
   int get omsetPerPersonil=>shiftPersonil.isEmpty?0:(omsetShift~/shiftPersonil.length);
+  String kunciBulan(String nama,[DateTime? w]){ var d=w??DateTime.now(); return '${d.year}-${d.month.toString().padLeft(2,'0')}|$nama'; }
+  int akumulasiBulanIni(String nama){ int v=akumulasiBulanan[kunciBulan(nama)]??0; v+=akumulasiBulanan[nama]??0; return v; }
+  int omsetHariBerjalan(String nama)=>shiftPersonil.contains(nama)?omsetPerPersonil:0;
   int get nonTunaiShift=>riwayat.skip(trxAwalShift).where((t)=>t.metode!='Tunai').fold<int>(0,(a,e)=>a+e.total);
   int get totalPeng=>pengeluaranList.skip(pengAwalShift).fold<int>(0,(a,e)=>a+(e['nominal'] as int));
   DateTime lapDari=DateTime(DateTime.now().year,DateTime.now().month,1);
@@ -345,10 +349,10 @@ class _HomeState extends State<HomePage>{
         SizedBox(height:8), Text(storeName,style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900,fontSize:17)), Text(cabang,style:TextStyle(color:Colors.white70,fontSize:12)), SizedBox(height:6),
         Container(padding:EdgeInsets.symmetric(horizontal:10,vertical:4),decoration:BoxDecoration(color:Colors.white24,borderRadius:BorderRadius.circular(20)),child:Text('Role: $currentRole',style:TextStyle(color:Colors.white,fontSize:12))),
         SizedBox(height:16),
-        Expanded(child:ListView(children:[sideBtn(0,'Dashboard',Icons.dashboard),sideBtn(1,'Kasir',Icons.point_of_sale),sideBtn(2,'Produk & Stok',Icons.inventory_2),sideBtn(3,'Pengeluaran',Icons.money_off),sideBtn(4,'Settle Shift',Icons.calculate),sideBtn(5,'Riwayat',Icons.history),sideBtn(6,'Laporan',Icons.bar_chart),sideBtn(7,'Pengguna',Icons.people),sideBtn(8,'Pengaturan',Icons.settings),sideBtn(9,'Target & Bonus Owner',Icons.emoji_events),sideBtn(10,'Sinkron Online',Icons.sync)])),
-        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v8.1 - Sinkron Online',style:TextStyle(color:Colors.white54,fontSize:11))),
+        Expanded(child:ListView(children:[sideBtn(0,'Dashboard',Icons.dashboard),sideBtn(1,'Kasir',Icons.point_of_sale),sideBtn(2,'Produk & Stok',Icons.inventory_2),sideBtn(3,'Pengeluaran',Icons.money_off),sideBtn(4,'Settle Shift',Icons.calculate),sideBtn(5,'Riwayat',Icons.history),sideBtn(6,'Laporan',Icons.bar_chart),sideBtn(7,'Pengguna',Icons.people),sideBtn(8,'Pengaturan',Icons.settings),sideBtn(9,'Target & Bonus Owner',Icons.emoji_events),sideBtn(10,'Sinkron Online',Icons.sync),sideBtn(11,'Omset Personil',Icons.person)])),
+        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v8.3 - Omset Personil',style:TextStyle(color:Colors.white54,fontSize:11))),
       ])),
-      Expanded(child:Container(color:Color(0xFFF5F5F5),child: nav==0?dashboardPage():nav==1?kasirPage():nav==2?produkPage():nav==3?pengeluaranPage():nav==4?settlePage():nav==5?riwayatPage():nav==6?laporanPage():nav==7?penggunaPage():nav==8?pengaturanPage():nav==10?sinkronPage():ownerPage())),
+      Expanded(child:Container(color:Color(0xFFF5F5F5),child: nav==0?dashboardPage():nav==1?kasirPage():nav==2?produkPage():nav==3?pengeluaranPage():nav==4?settlePage():nav==5?riwayatPage():nav==6?laporanPage():nav==7?penggunaPage():nav==8?pengaturanPage():nav==10?sinkronPage():nav==11?personilPage():ownerPage())),
     ]));
   }
   Widget sideBtn(int i,String label,IconData icon){ bool aktif=nav==i; return Padding(padding:EdgeInsets.symmetric(horizontal:10,vertical:3),child:ListTile(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10)),tileColor:aktif?Colors.white:Colors.transparent,leading:Icon(icon,color:aktif?Color(0xFFB71C1C):Colors.white),title:Text(label,style:TextStyle(color:aktif?Color(0xFFB71C1C):Colors.white,fontWeight:FontWeight.bold)),onTap:()=>setState(()=>nav=i))); }
@@ -490,11 +494,11 @@ class _HomeState extends State<HomePage>{
         Text('Hitung: ($modalAwal + $omzet) - $nonTunaiShift - $peng - $totalGaji - $bonusHarian = Rp$settle',style:TextStyle(fontSize:12,color:Colors.grey)),
         SizedBox(height:10), Divider(),
         Text('Per Personil: Omset Shift dibagi jumlah personil',style:TextStyle(fontWeight:FontWeight.bold)),
-        ...shiftPersonil.map((nama)=>Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('$nama (${roleOf(nama)})'),Text('Omset Rp$omsetPerPersonil | Gaji Rp$gajiPerPersonil')])).toList(),
+        ...shiftPersonil.map((nama)=>Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('$nama (${roleOf(nama)})'),Text('Hari ini Rp$omsetPerPersonil | Bulan ini Rp${akumulasiBulanIni(nama)+omsetPerPersonil} | Gaji Rp$gajiPerPersonil')])).toList(),
         Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Insentif Harian: Rp$bonusPerPersonil x ${shiftPersonil.length} personil'),Text(tembus?'Rp$bonusHarian':'Rp0 - belum tembus')]),
       ]))),
       SizedBox(height:12), Text(settleTerakhir,style:TextStyle(color:Colors.grey,fontSize:12)), SizedBox(height:8),
-      SizedBox(width:double.infinity,height:50,child:ElevatedButton(onPressed:!shiftAktif?null:(){ for(var nama in shiftPersonil){ akumulasiBulanan[nama]=(akumulasiBulanan[nama]??0)+omsetPerPersonil; } historySettle.add({'waktu':DateTime.now(),'omzet':omzet,'settle':settle,'personil':List<String>.from(shiftPersonil),'bonusHarian':bonusHarian,'modal':modalAwal,'gaji':totalGaji}); setState((){ settleTerakhir='Settle terakhir: Rp$settle | Modal Rp$modalAwal | Personil: ${shiftPersonil.join(', ')} | Gaji Rp$totalGaji | Bonus Rp$bonusHarian'; shiftAktif=false; shiftPersonil=[]; modalAwal=0; modalCtrl.clear(); trxAwalShift=riwayat.length; pengAwalShift=pengeluaranList.length; omsetAwalShift=riwayat.fold<int>(0,(a,e)=>a+e.total); }); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Shift ditutup. Settle Rp$settle'))); },child:Text('TUTUP SHIFT & SETTLE'),style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))),
+      SizedBox(width:double.infinity,height:50,child:ElevatedButton(onPressed:!shiftAktif?null:(){ for(var nama in shiftPersonil){ akumulasiBulanan[kunciBulan(nama)]=(akumulasiBulanan[kunciBulan(nama)]??0)+omsetPerPersonil; } historySettle.add({'waktu':DateTime.now(),'omzet':omzet,'settle':settle,'personil':List<String>.from(shiftPersonil),'bonusHarian':bonusHarian,'omsetPerPersonil':omsetPerPersonil,'insentifPerPersonil':bonusPerPersonil,'modal':modalAwal,'gaji':totalGaji}); setState((){ settleTerakhir='Settle terakhir: Rp$settle | Modal Rp$modalAwal | Personil: ${shiftPersonil.join(', ')} | Gaji Rp$totalGaji | Bonus Rp$bonusHarian'; shiftAktif=false; shiftPersonil=[]; modalAwal=0; modalCtrl.clear(); trxAwalShift=riwayat.length; pengAwalShift=pengeluaranList.length; omsetAwalShift=riwayat.fold<int>(0,(a,e)=>a+e.total); }); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Shift ditutup. Settle Rp$settle'))); },child:Text('TUTUP SHIFT & SETTLE'),style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))),
     ]));
   }
   Widget riwayatPage(){
@@ -520,6 +524,36 @@ class _HomeState extends State<HomePage>{
       Divider(), Text('Transaksi Terakhir',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900)),
       if(riwayat.isEmpty) Text('Belum ada transaksi. Buat transaksi di HP kasir, di sini akan muncul sendiri.'),
       ...riwayat.reversed.take(10).map((x)=>ListTile(leading:Icon(Icons.receipt_long,color:Colors.green),title:Text('Rp${x.total} - ${x.metode} - ${x.kasir}',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${x.waktu.toString().substring(0,16)}\n${x.items}'))).toList(),
+    ]));
+  }
+
+  Widget personilPage(){
+    var now=DateTime.now();
+    return SingleChildScrollView(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('Omset Personil - ${now.month}/${now.year}',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),
+      Text('Pencet nama untuk masuk sebagai personil itu. Role mengikuti nama. Omset harian = omset shift dibagi jumlah personil, diakumulasi per bulan.',style:TextStyle(color:Colors.grey)),
+      SizedBox(height:12),
+      ...users.map((u){
+        int hariIni=omsetHariBerjalan(u.name);
+        int bulanIni=akumulasiBulanIni(u.name)+hariIni;
+        bool aktif=kasirAktif==u.name;
+        return Card(color:aktif?Colors.green.shade50:null,child:ListTile(
+          leading:CircleAvatar(child:Text(inisial2(u.name))),
+          title:Text('${u.name} (${u.role})${aktif?' - SEDANG AKTIF':''}',style:TextStyle(fontWeight:FontWeight.w900)),
+          subtitle:Text('Hari berjalan: Rp$hariIni\nAkumulasi bulan ini: Rp$bulanIni\nBonus bulanan 1%: Rp${(bulanIni*0.01).round()}'),
+          trailing:Icon(Icons.login),
+          onTap:()=>setState((){ kasirAktif=u.name; currentRole=u.role; }),
+        ));
+      }).toList(),
+      Divider(), Text('Riwayat Harian per Personil',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900)),
+      if(historySettle.isEmpty) Text('Belum ada settle. Setelah tutup shift, omset harian tiap personil tercatat di sini.'),
+      ...historySettle.reversed.map((h){
+        var personil=List<String>.from(h['personil']??[]);
+        int per=(h['omsetPerPersonil']??(personil.isEmpty?0:((h['omzet']??0)~/personil.length))) as int;
+        return ListTile(leading:Icon(Icons.calendar_month,color:Colors.blue),
+          title:Text('${h['waktu'].toString().substring(0,10)} - Omset shift Rp${h['omzet']}'),
+          subtitle:Text(personil.map((n)=>'$n (${roleOf(n)}): Rp$per').join('\n')));
+      }).toList(),
     ]));
   }
   Widget laporanPage(){
