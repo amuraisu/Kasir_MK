@@ -71,6 +71,8 @@ jobs:
           import os, re, glob
           for gradle in glob.glob(os.path.expanduser('~/.pub-cache/hosted/pub.dev/*/android/build.gradle')):
               txt=open(gradle).read()
+              txt2=txt.replace('compileSdkVersion 33','compileSdkVersion 34').replace('compileSdk 33','compileSdk 34').replace('compileSdkVersion = 33','compileSdkVersion = 34')
+              if txt2!=txt: open(gradle,'w').write(txt2); print('compileSdk 34',gradle); txt=txt2
               if 'namespace' in txt: continue
               manifest=os.path.join(os.path.dirname(gradle),'src/main/AndroidManifest.xml')
               pkg=None
