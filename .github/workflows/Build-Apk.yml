@@ -50,19 +50,11 @@ jobs:
                   s=re.sub(r"applicationId\s*=?\s*'[^']+'",'applicationId "'+pkg+'"',s)
                   s=re.sub(r'namespace\s*=?\s*"[^"]+"','namespace "'+pkg+'"',s)
                   if 'com.google.gms.google-services' not in s:
-                      s += "\napply plugin: 'com.google.gms.google-services'\n"
+                      if 'plugins {' in s:
+                          s=re.sub(r'plugins \{', 'plugins {\n    id "com.google.gms.google-services"', s, count=1)
+                      else:
+                          s += "\napply plugin: 'com.google.gms.google-services'\n"
                   open(p,'w').write(s); print('---',p); print(s)
-          # root gradle classpath
-          p='android/build.gradle'
-          if os.path.exists(p):
-              s=open(p).read()
-              if 'com.google.gms:google-services' not in s:
-                  if 'dependencies {' in s:
-                      s=s.replace('dependencies {',"dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'",1)
-                  else:
-                      s="buildscript { repositories { google(); mavenCentral() } dependencies { classpath 'com.google.gms:google-services:4.4.2' } }\n"+s
-                  open(p,'w').write(s)
-              print('--- root'); print(open(p).read())
           # settings plugin
           for p in ['android/settings.gradle','android/settings.gradle.kts']:
               if os.path.exists(p):
