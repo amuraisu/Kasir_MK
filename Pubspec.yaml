@@ -20,11 +20,10 @@ dev_dependencies:
   flutter_launcher_icons: ^0.13.1
 flutter:
   uses-material-design: true
-flutter_icons:
+flutter_launcher_icons:
   android: "ic_launcher"
-  ios: true
+  ios: false
   image_path: "assets/icon.png"
   min_sdk_android: 21
   adaptive_icon_background: "#A31621"
   adaptive_icon_foreground: "assets/icon_foreground.png"
-  remove_alpha_ios: true
