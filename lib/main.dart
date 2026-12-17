@@ -1,5 +1,6 @@
 
 import 'dart:io';
+import 'dart:async';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
@@ -65,13 +66,14 @@ class _HomeState extends State<HomePage>{
     }while(_savePending);
     _saving=false;
   }
-  bool modeMonitor=false; String cloudStatus='Cloud: belum tersambung'; String _deviceId=''; String _lastData=''; int _lastTs=0; bool _applyingRemote=false;
+  bool modeMonitor=false; String cloudStatus='Cloud: belum tersambung'; String _deviceId=''; String _lastData=''; int _lastTs=0; bool _applyingRemote=false; bool _pendingCloud=false; Timer? _retryTimer;
   Future<void> _uploadCloud(String data) async{
     if(_applyingRemote || data==_lastData) return;
     _lastData=data; _lastTs=DateTime.now().millisecondsSinceEpoch;
     try{ await FirebaseFirestore.instance.collection('mazaya').doc('main').set({'data':data,'deviceId':_deviceId,'clientTs':_lastTs,'updatedAt':FieldValue.serverTimestamp(),'cabang':cabang});
-      if(mounted && cloudStatus!='Cloud: ONLINE tersinkron') super.setState(()=>cloudStatus='Cloud: ONLINE tersinkron');
-    }catch(e){ if(mounted) super.setState(()=>cloudStatus='Cloud: offline, data tersimpan lokal'); }
+      if(mounted && cloudStatus!='Cloud: ONLINE tersinkron') super.setState(()=>cloudStatus='Cloud: ONLINE tersinkron ${DateTime.now().toString().substring(11,19)}');
+      _pendingCloud=false;
+    }catch(e){ _pendingCloud=true; _lastData=''; if(mounted) super.setState(()=>cloudStatus='Cloud GAGAL: $e'); }
   }
   void _applyMap(Map<String,dynamic> m){
     super.setState((){
@@ -107,6 +109,9 @@ class _HomeState extends State<HomePage>{
   }
 
   void _listenCloud(){
+    _retryTimer?.cancel();
+    _retryTimer=Timer.periodic(Duration(seconds:15),(timer){ if(_pendingCloud) _saveData(); });
+    _pendingCloud=true; _saveData();
     try{
       FirebaseFirestore.instance.collection('mazaya').doc('main').snapshots().listen((snap){
         try{
@@ -341,7 +346,7 @@ class _HomeState extends State<HomePage>{
         Container(padding:EdgeInsets.symmetric(horizontal:10,vertical:4),decoration:BoxDecoration(color:Colors.white24,borderRadius:BorderRadius.circular(20)),child:Text('Role: $currentRole',style:TextStyle(color:Colors.white,fontSize:12))),
         SizedBox(height:16),
         Expanded(child:ListView(children:[sideBtn(0,'Dashboard',Icons.dashboard),sideBtn(1,'Kasir',Icons.point_of_sale),sideBtn(2,'Produk & Stok',Icons.inventory_2),sideBtn(3,'Pengeluaran',Icons.money_off),sideBtn(4,'Settle Shift',Icons.calculate),sideBtn(5,'Riwayat',Icons.history),sideBtn(6,'Laporan',Icons.bar_chart),sideBtn(7,'Pengguna',Icons.people),sideBtn(8,'Pengaturan',Icons.settings),sideBtn(9,'Target & Bonus Owner',Icons.emoji_events),sideBtn(10,'Sinkron Online',Icons.sync)])),
-        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v7.9 - Sinkron Online',style:TextStyle(color:Colors.white54,fontSize:11))),
+        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v8.0 - Sinkron Online',style:TextStyle(color:Colors.white54,fontSize:11))),
       ])),
       Expanded(child:Container(color:Color(0xFFF5F5F5),child: nav==0?dashboardPage():nav==1?kasirPage():nav==2?produkPage():nav==3?pengeluaranPage():nav==4?settlePage():nav==5?riwayatPage():nav==6?laporanPage():nav==7?penggunaPage():nav==8?pengaturanPage():nav==10?sinkronPage():ownerPage())),
     ]));
