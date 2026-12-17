@@ -65,39 +65,65 @@ class _HomeState extends State<HomePage>{
     }while(_savePending);
     _saving=false;
   }
-  bool modeMonitor=false; String cloudStatus='Cloud: belum tersambung';
+  bool modeMonitor=false; String cloudStatus='Cloud: belum tersambung'; String _deviceId=''; String _lastData=''; int _lastTs=0; bool _applyingRemote=false;
   Future<void> _uploadCloud(String data) async{
-    if(modeMonitor) return;
-    try{ await FirebaseFirestore.instance.collection('mazaya').doc('main').set({'data':data,'updatedAt':FieldValue.serverTimestamp(),'cabang':cabang});
+    if(_applyingRemote || data==_lastData) return;
+    _lastData=data; _lastTs=DateTime.now().millisecondsSinceEpoch;
+    try{ await FirebaseFirestore.instance.collection('mazaya').doc('main').set({'data':data,'deviceId':_deviceId,'clientTs':_lastTs,'updatedAt':FieldValue.serverTimestamp(),'cabang':cabang});
       if(mounted && cloudStatus!='Cloud: ONLINE tersinkron') super.setState(()=>cloudStatus='Cloud: ONLINE tersinkron');
     }catch(e){ if(mounted) super.setState(()=>cloudStatus='Cloud: offline, data tersimpan lokal'); }
   }
-  Future<void> _loadData() async{
-    try{
-      final sp=await SharedPreferences.getInstance();
-      String? s=sp.getString('mazaya_db_v1');
-      if(s==null || s.isEmpty) s=sp.getString('mazaya_db_backup');
-      if(s==null || s.isEmpty){ try{ final dir=await getApplicationDocumentsDirectory(); final f=File('${dir.path}/mazaya_database.json'); if(await f.exists()) s=await f.readAsString(); }catch(_){} }
-      if(s!=null && s.isNotEmpty){
-        final m=jsonDecode(s) as Map<String,dynamic>;
-        super.setState((){
+  void _applyMap(Map<String,dynamic> m){
+    super.setState((){
           storeName=m['storeName']??storeName; cabang=m['cabang']??cabang; strukFormat=m['strukFormat']??strukFormat;
           logoOn=m['logoOn']??logoOn; logoBW=m['logoBW']??logoBW; printerOn=m['printerOn']??printerOn;
           templateStruk=m['templateStruk']??templateStruk; lebarStruk=m['lebarStruk']??lebarStruk;
           currentRole=m['currentRole']??currentRole; kasirAktif=m['kasirAktif']??kasirAktif;
           targetHarian=m['targetHarian']??targetHarian; bonusHarianPersen=(m['bonusHarianPersen']??bonusHarianPersen).toDouble(); bonusHarianNominal=m['bonusHarianNominal']??0; gajiPerPersonil=m['gajiPerPersonil']??gajiPerPersonil;
           shiftAktif=m['shiftAktif']??false; shiftMulai=m['shiftMulai']!=null?DateTime.tryParse(m['shiftMulai']):null;
-          shiftPersonil=List<String>.from(m['shiftPersonil']??[]); omsetAwalShift=m['omsetAwalShift']??0; trxAwalShift=m['trxAwalShift']??0; pengAwalShift=m['pengAwalShift']??0; modeMonitor=m['modeMonitor']??false; modalAwal=m['modalAwal']??0; settleTerakhir=m['settleTerakhir']??settleTerakhir;
+          shiftPersonil=List<String>.from(m['shiftPersonil']??[]); omsetAwalShift=m['omsetAwalShift']??0; trxAwalShift=m['trxAwalShift']??0; pengAwalShift=m['pengAwalShift']??0; modalAwal=m['modalAwal']??0; settleTerakhir=m['settleTerakhir']??settleTerakhir;
           akumulasiBulanan=Map<String,int>.from((m['akumulasiBulanan']??{}).map((k,v)=>MapEntry(k, v as int)));
           if(m['users']!=null) users=(m['users'] as List).map((u)=>Usr(u['name'],u['role'])).toList();
           if(m['produk']!=null) produk=(m['produk'] as List).map((p)=>Produk(kode:p['kode'],nama:p['nama'],kategori:p['kategori'],harga:p['harga'],stok:p['stok'],unlimited:p['unlimited']??false,satuan:p['satuan']??'Porsi')).toList();
           if(m['riwayat']!=null) riwayat=(m['riwayat'] as List).map((x)=>Transaksi(x['items'],x['total'],x['bayar'],x['metode'],DateTime.parse(x['waktu']),x['kategori'],totalQty:x['totalQty']??0,qm:Map<String,int>.from(x['qtyMap']??{}),om:Map<String,int>.from(x['omsetMap']??{}),km:Map<String,String>.from(x['katMap']??{}),kasir:x['kasir']??'')).toList();
           if(m['pengeluaran']!=null) pengeluaranList=(m['pengeluaran'] as List).map((e)=>{'nama':e['nama'],'nominal':e['nominal'],'waktu':DateTime.parse(e['waktu'])}).toList();
           if(m['historySettle']!=null) historySettle=(m['historySettle'] as List).map((h)=>{'waktu':DateTime.parse(h['waktu']),'omzet':h['omzet'],'settle':h['settle'],'personil':List<String>.from(h['personil']??[]),'bonusHarian':h['bonusHarian'],'modal':h['modal'],'gaji':h['gaji']}).toList();
-        });
+    });
+  }
+  Future<void> _loadData() async{
+    try{
+      final sp=await SharedPreferences.getInstance();
+      _deviceId=sp.getString('device_id')??''; if(_deviceId.isEmpty){ _deviceId=DateTime.now().microsecondsSinceEpoch.toString(); await sp.setString('device_id',_deviceId); }
+      String? s=sp.getString('mazaya_db_v1');
+      if(s==null || s.isEmpty) s=sp.getString('mazaya_db_backup');
+      if(s==null || s.isEmpty){ try{ final dir=await getApplicationDocumentsDirectory(); final f=File('${dir.path}/mazaya_database.json'); if(await f.exists()) s=await f.readAsString(); }catch(_){} }
+      if(s!=null && s.isNotEmpty){
+        final m=jsonDecode(s) as Map<String,dynamic>;
+        _applyMap(m);
       }
     }catch(_){}
     _loaded=true;
+    _listenCloud();
+  }
+
+  void _listenCloud(){
+    try{
+      FirebaseFirestore.instance.collection('mazaya').doc('main').snapshots().listen((snap){
+        try{
+          if(!snap.exists) return;
+          var d=snap.data() as Map<String,dynamic>;
+          if(d['deviceId']==_deviceId) return;
+          int ts=(d['clientTs']??0) as int;
+          String data=d['data']??'';
+          if(data.isEmpty || data==_lastData) return;
+          _lastData=data; _lastTs=ts; _applyingRemote=true;
+          _applyMap(jsonDecode(data) as Map<String,dynamic>);
+          _applyingRemote=false;
+          _saveData();
+          if(mounted) super.setState(()=>cloudStatus='Cloud: ONLINE tersinkron ${DateTime.now().toString().substring(11,16)}');
+        }catch(e){ _applyingRemote=false; }
+      },onError:(e){ if(mounted) super.setState(()=>cloudStatus='Cloud: belum tersambung ($e)'); });
+    }catch(_){}
   }
   String _reportText(){
     int total=riwayat.fold<int>(0,(a,e)=>a+e.total);
@@ -314,10 +340,10 @@ class _HomeState extends State<HomePage>{
         SizedBox(height:8), Text(storeName,style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900,fontSize:17)), Text(cabang,style:TextStyle(color:Colors.white70,fontSize:12)), SizedBox(height:6),
         Container(padding:EdgeInsets.symmetric(horizontal:10,vertical:4),decoration:BoxDecoration(color:Colors.white24,borderRadius:BorderRadius.circular(20)),child:Text('Role: $currentRole',style:TextStyle(color:Colors.white,fontSize:12))),
         SizedBox(height:16),
-        Expanded(child:ListView(children:[sideBtn(0,'Dashboard',Icons.dashboard),sideBtn(1,'Kasir',Icons.point_of_sale),sideBtn(2,'Produk & Stok',Icons.inventory_2),sideBtn(3,'Pengeluaran',Icons.money_off),sideBtn(4,'Settle Shift',Icons.calculate),sideBtn(5,'Riwayat',Icons.history),sideBtn(6,'Laporan',Icons.bar_chart),sideBtn(7,'Pengguna',Icons.people),sideBtn(8,'Pengaturan',Icons.settings),sideBtn(9,'Target & Bonus Owner',Icons.emoji_events),sideBtn(10,'Monitor Realtime',Icons.monitor_heart)])),
-        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v7.8 - ONLINE Realtime',style:TextStyle(color:Colors.white54,fontSize:11))),
+        Expanded(child:ListView(children:[sideBtn(0,'Dashboard',Icons.dashboard),sideBtn(1,'Kasir',Icons.point_of_sale),sideBtn(2,'Produk & Stok',Icons.inventory_2),sideBtn(3,'Pengeluaran',Icons.money_off),sideBtn(4,'Settle Shift',Icons.calculate),sideBtn(5,'Riwayat',Icons.history),sideBtn(6,'Laporan',Icons.bar_chart),sideBtn(7,'Pengguna',Icons.people),sideBtn(8,'Pengaturan',Icons.settings),sideBtn(9,'Target & Bonus Owner',Icons.emoji_events),sideBtn(10,'Sinkron Online',Icons.sync)])),
+        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v7.9 - Sinkron Online',style:TextStyle(color:Colors.white54,fontSize:11))),
       ])),
-      Expanded(child:Container(color:Color(0xFFF5F5F5),child: nav==0?dashboardPage():nav==1?kasirPage():nav==2?produkPage():nav==3?pengeluaranPage():nav==4?settlePage():nav==5?riwayatPage():nav==6?laporanPage():nav==7?penggunaPage():nav==8?pengaturanPage():nav==10?monitorPage():ownerPage())),
+      Expanded(child:Container(color:Color(0xFFF5F5F5),child: nav==0?dashboardPage():nav==1?kasirPage():nav==2?produkPage():nav==3?pengeluaranPage():nav==4?settlePage():nav==5?riwayatPage():nav==6?laporanPage():nav==7?penggunaPage():nav==8?pengaturanPage():nav==10?sinkronPage():ownerPage())),
     ]));
   }
   Widget sideBtn(int i,String label,IconData icon){ bool aktif=nav==i; return Padding(padding:EdgeInsets.symmetric(horizontal:10,vertical:3),child:ListTile(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10)),tileColor:aktif?Colors.white:Colors.transparent,leading:Icon(icon,color:aktif?Color(0xFFB71C1C):Colors.white),title:Text(label,style:TextStyle(color:aktif?Color(0xFFB71C1C):Colors.white,fontWeight:FontWeight.bold)),onTap:()=>setState(()=>nav=i))); }
@@ -470,36 +496,25 @@ class _HomeState extends State<HomePage>{
     return Padding(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Riwayat Transaksi',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),SizedBox(height:12),Expanded(child:riwayat.isEmpty?Center(child:Text('Belum ada transaksi')):ListView(children:riwayat.map((t)=>Card(child:ListTile(title:Text(t.items),subtitle:Text('Kasir: ${t.kasir} - ${t.metode} - ${t.waktu} - Qty: ${t.totalQty} pcs'),trailing:Text('Rp${t.total}',style:TextStyle(fontWeight:FontWeight.bold))))).toList()))]));
   }
 
-  Widget monitorPage(){
+  Widget sinkronPage(){
+    String hariIni=DateTime.now().toIso8601String().substring(0,10);
+    var hariIniList=riwayat.where((x)=>x.waktu.toIso8601String().startsWith(hariIni)).toList();
+    int omsetHari=hariIniList.fold<int>(0,(a,x)=>a+x.total);
     return SingleChildScrollView(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('Monitor Realtime Owner',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),
-      Text(cloudStatus,style:TextStyle(color:Colors.green,fontWeight:FontWeight.bold)),
-      SwitchListTile(title:Text('Mode Monitor (HP Owner)'),subtitle:Text('ON = HP ini hanya memantau, tidak menimpa data kasir. OFF = HP kasir, data dikirim ke cloud.'),value:modeMonitor,onChanged:(v)=>setState(()=>modeMonitor=v)),
-      StreamBuilder<DocumentSnapshot>(stream:FirebaseFirestore.instance.collection('mazaya').doc('main').snapshots(),builder:(context,snap){
-        if(snap.hasError) return Text('Belum tersambung cloud: ${snap.error}',style:TextStyle(color:Colors.red));
-        if(!snap.hasData || !snap.data!.exists) return Text('Menunggu data pertama dari HP kasir... Pastikan HP kasir online dan Mode Monitor OFF di sana.');
-        var d=snap.data!.data() as Map<String,dynamic>;
-        Map<String,dynamic> m={}; try{ m=jsonDecode(d['data']??'{}'); }catch(_){}
-        List rw=m['riwayat']??[]; List peng=m['pengeluaran']??[];
-        String hariIni=DateTime.now().toIso8601String().substring(0,10);
-        int omsetHari=rw.where((x)=>x['waktu'].toString().startsWith(hariIni)).fold<int>(0,(a,x)=>a+(x['total'] as int));
-        int omsetTotal=rw.fold<int>(0,(a,x)=>a+(x['total'] as int));
-        int qtyHari=rw.where((x)=>x['waktu'].toString().startsWith(hariIni)).fold<int>(0,(a,x)=>a+((x['totalQty']??0) as int));
-        int pengTotal=peng.fold<int>(0,(a,x)=>a+(x['nominal'] as int));
-        var terakhir=rw.reversed.take(10).toList();
-        return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Wrap(spacing:10,runSpacing:10,children:[
-            Card(color:Colors.green.shade50,child:Padding(padding:EdgeInsets.all(14),child:Text('Omset Hari Ini\nRp$omsetHari\n$qtyHari item',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)))),
-            Card(color:Colors.blue.shade50,child:Padding(padding:EdgeInsets.all(14),child:Text('Omset Total\nRp$omsetTotal\n${rw.length} transaksi',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)))),
-            Card(color:Colors.orange.shade50,child:Padding(padding:EdgeInsets.all(14),child:Text('Pengeluaran\nRp$pengTotal',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)))),
-          ]),
-          SizedBox(height:10),
-          Text('Shift: ${(m['shiftAktif']??false)?'BERJALAN':'belum mulai'} | Personil: ${(m['shiftPersonil']??[]).join(', ')} | Modal: Rp${m['modalAwal']??0}',style:TextStyle(fontWeight:FontWeight.bold)),
-          Text('Settle terakhir: ${m['settleTerakhir']??'-'}'),
-          Divider(), Text('10 Transaksi Terakhir (realtime)',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900)),
-          ...terakhir.map((x)=>ListTile(leading:Icon(Icons.receipt_long,color:Colors.green),title:Text('Rp${x['total']} - ${x['metode']} - ${x['kasir']??''}',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${x['waktu'].toString().substring(0,16)}\n${x['items']}'))).toList(),
-        ]);
-      }),
+      Text('Sinkron Online Kasir - Owner',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),
+      SizedBox(height:6), Text(cloudStatus,style:TextStyle(color:Colors.green,fontWeight:FontWeight.bold,fontSize:16)),
+      Text('Penjualan di HP kasir otomatis masuk ke HP owner, dan sebaliknya. Semua menu ikut sinkron: Dashboard, Riwayat, Laporan, Pengeluaran, Settle, Produk.',style:TextStyle(color:Colors.grey)),
+      SizedBox(height:12),
+      Wrap(spacing:10,runSpacing:10,children:[
+        Card(color:Colors.green.shade50,child:Padding(padding:EdgeInsets.all(14),child:Text('Omset Hari Ini\nRp$omsetHari\n${hariIniList.length} transaksi',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)))),
+        Card(color:Colors.blue.shade50,child:Padding(padding:EdgeInsets.all(14),child:Text('Total Transaksi\n${riwayat.length}x',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)))),
+        Card(color:Colors.orange.shade50,child:Padding(padding:EdgeInsets.all(14),child:Text('Shift\n${shiftAktif?'BERJALAN':'belum mulai'}\n${shiftPersonil.join(', ')}',style:TextStyle(fontSize:16,fontWeight:FontWeight.w900)))),
+      ]),
+      SizedBox(height:12),
+      SizedBox(width:double.infinity,height:50,child:ElevatedButton.icon(icon:Icon(Icons.cloud_upload),label:Text('KIRIM DATA KE CLOUD SEKARANG'),onPressed:()async{ _lastData=''; await _saveData(); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(cloudStatus))); },style:ElevatedButton.styleFrom(backgroundColor:Colors.green,foregroundColor:Colors.white))),
+      Divider(), Text('Transaksi Terakhir',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900)),
+      if(riwayat.isEmpty) Text('Belum ada transaksi. Buat transaksi di HP kasir, di sini akan muncul sendiri.'),
+      ...riwayat.reversed.take(10).map((x)=>ListTile(leading:Icon(Icons.receipt_long,color:Colors.green),title:Text('Rp${x.total} - ${x.metode} - ${x.kasir}',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${x.waktu.toString().substring(0,16)}\n${x.items}'))).toList(),
     ]));
   }
   Widget laporanPage(){
