@@ -77,15 +77,15 @@ jobs:
 
       - name: Atur compileSdk dan minSdk
         run: |
-          # Firebase butuh minSdk minimal 23, compileSdk 34
+          # Firebase butuh minSdk minimal 23, compileSdk 36
           for f in android/app/build.gradle android/app/build.gradle.kts; do
             if [ -f "$f" ]; then
-              sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' "$f" || true
-              sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 34/' "$f" || true
+              sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' "$f" || true
+              sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' "$f" || true
               sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' "$f" || true
               sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' "$f" || true
-              sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/' "$f" || true
-              sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 34/' "$f" || true
+              sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 36/' "$f" || true
+              sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 36/' "$f" || true
               cat "$f"
             fi
           done
@@ -112,8 +112,8 @@ jobs:
                   continue
               pkg = m.group(1)
               text = text.replace('android {', f"android {{\n    namespace '{pkg}'", 1)
-              text = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 34', text)
-              text = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 34', text)
+              text = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 36', text)
+              text = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', text)
               open(gradle, 'w').write(text)
               print('PATCHED', gradle, pkg)
           PY
