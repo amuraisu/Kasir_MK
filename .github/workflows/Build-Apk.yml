@@ -20,9 +20,10 @@ jobs:
           ls -la
           [ -d Assets ] && mv Assets assets || true
           [ -f Pubspec.yaml ] && mv Pubspec.yaml pubspec.yaml || true
-          [ -f assets/Icon.png ] && mv -f assets/Icon.png assets/icon.png || true
+          [ -f assets/Icon.png ] && rm -f assets/Icon.png || true
           ls -la
           ls -la assets/
+          file assets/icon.png assets/icon_foreground.png
           test -f assets/icon.png && echo "icon.png ADA"
           test -f assets/icon_foreground.png && echo "icon_foreground.png ADA"
           test -f pubspec.yaml && echo "pubspec.yaml ADA"
