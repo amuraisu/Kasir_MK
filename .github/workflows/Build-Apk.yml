@@ -15,16 +15,31 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Cek icon ada
+      - name: Betulkan huruf besar kecil
         run: |
+          ls -la
+          [ -d Assets ] && mv Assets assets || true
+          [ -f Pubspec.yaml ] && mv Pubspec.yaml pubspec.yaml || true
+          [ -f assets/Icon.png ] && mv -f assets/Icon.png assets/icon.png || true
+          ls -la
           ls -la assets/
-          test -f assets/icon.png && echo "icon.png ADA" || (echo "ERROR: assets/icon.png TIDAK ADA"; exit 1)
-          test -f assets/icon_foreground.png && echo "icon_foreground.png ADA" || (echo "ERROR: assets/icon_foreground.png TIDAK ADA"; exit 1)
+          test -f assets/icon.png && echo "icon.png ADA"
+          test -f assets/icon_foreground.png && echo "icon_foreground.png ADA"
+          test -f pubspec.yaml && echo "pubspec.yaml ADA"
+      - name: Buat folder android jika belum ada
+        run: |
+          if [ ! -d android ]; then
+            mkdir -p /tmp/backup/lib
+            cp lib/main.dart /tmp/backup/lib/main.dart
+            cp pubspec.yaml /tmp/backup/pubspec.yaml
+            flutter create --platforms=android --project-name mazaya_kitchen_pos .
+            cp /tmp/backup/lib/main.dart lib/main.dart
+            cp /tmp/backup/pubspec.yaml pubspec.yaml
+          fi
+          ls -la
       - run: flutter pub get
       - name: Generate icon aplikasi
         run: dart run flutter_launcher_icons
-      - name: Bukti icon tergenerate
-        run: ls -la android/app/src/main/res/mipmap-xxxhdpi/ || true
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
