@@ -22,9 +22,24 @@ jobs:
 
       - name: Buat folder android jika belum ada
         run: |
+          # Backup file penting, flutter create bisa menimpa
+          mkdir -p /tmp/backup/lib
+          cp -r lib/* /tmp/backup/lib/ 2>/dev/null || true
+          cp pubspec.yaml /tmp/backup/ 2>/dev/null || true
+          cp google-services.json /tmp/backup/ 2>/dev/null || true
+          cp -r assets /tmp/backup/ 2>/dev/null || true
+
           if [ ! -d android ]; then
             flutter create --platforms=android --org com.example --project-name mazaya_kitchen_pos .
           fi
+
+          # Kembalikan file asli
+          cp -r /tmp/backup/lib/* lib/ 2>/dev/null || true
+          cp /tmp/backup/pubspec.yaml . 2>/dev/null || true
+          cp /tmp/backup/google-services.json . 2>/dev/null || true
+          cp -r /tmp/backup/assets . 2>/dev/null || true
+          ls -la
+          ls -la lib
 
       - name: Pasang Firebase
         run: |
@@ -43,8 +58,8 @@ jobs:
           sender = p['project_number']
           project = p['project_id']
           bucket = p.get('storage_bucket','')
-          code = f"""
-          import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+          code = f"""import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+
           class DefaultFirebaseOptions {{
             static const FirebaseOptions currentPlatform = FirebaseOptions(
               apiKey: '{api_key}',
@@ -58,24 +73,51 @@ jobs:
           open('lib/firebase_options.dart','w').write(code)
           print('firebase_options.dart dibuat untuk', project)
           PY
+          cat lib/firebase_options.dart
 
-      - name: Patch namespace plugin lama
+      - name: Atur compileSdk dan minSdk
         run: |
-          find ~/.pub-cache -name "build.gradle" -path "*android*" | while read f; do
-            if ! grep -q "namespace" "$f"; then
-              pkg=$(grep -o 'package="[^"]*"' $(dirname $(dirname $f))/src/main/AndroidManifest.xml 2>/dev/null | head -1 | cut -d'"' -f2)
-              if [ -n "$pkg" ]; then
-                sed -i "s/android {/android {\\n    namespace '$pkg'/" "$f"
-              fi
+          # Firebase butuh minSdk minimal 23, compileSdk 34
+          for f in android/app/build.gradle android/app/build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' "$f" || true
+              sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 34/' "$f" || true
+              sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' "$f" || true
+              sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' "$f" || true
+              sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/' "$f" || true
+              sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 34/' "$f" || true
+              cat "$f"
             fi
           done
-          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' android/app/build.gradle || true
-          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 34/' android/app/build.gradle || true
 
       - name: Generate icon aplikasi
         run: |
           flutter pub get
-          dart run flutter_launcher_icons || true
+          dart run flutter_launcher_icons || echo "Icon dilewati"
+
+      - name: Patch namespace plugin lama
+        run: |
+          flutter pub get
+          python3 << 'PY'
+          import os, re, glob
+          for gradle in glob.glob(os.path.expanduser('~/.pub-cache/hosted/pub.dev/*/android/build.gradle')):
+              text = open(gradle).read()
+              if 'namespace' in text:
+                  continue
+              manifest = os.path.join(os.path.dirname(gradle), 'src/main/AndroidManifest.xml')
+              if not os.path.exists(manifest):
+                  continue
+              m = re.search(r'package="([^"]+)"', open(manifest).read())
+              if not m:
+                  continue
+              pkg = m.group(1)
+              text = text.replace('android {', f"android {{\n    namespace '{pkg}'", 1)
+              text = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 34', text)
+              text = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 34', text)
+              open(gradle, 'w').write(text)
+              print('PATCHED', gradle, pkg)
+          PY
+          grep -A2 "android {" ~/.pub-cache/hosted/pub.dev/blue_thermal_printer-*/android/build.gradle || true
 
       - name: Build APK
         run: flutter build apk --release
