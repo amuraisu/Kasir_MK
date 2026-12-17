@@ -15,18 +15,15 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.22.3'
       - name: Betulkan huruf besar kecil
         run: |
           ls -la
           [ -d Assets ] && mv Assets assets || true
           [ -f Pubspec.yaml ] && mv Pubspec.yaml pubspec.yaml || true
           [ -f assets/Icon.png ] && rm -f assets/Icon.png || true
-          ls -la
           ls -la assets/
           file assets/icon.png assets/icon_foreground.png
-          test -f assets/icon.png && echo "icon.png ADA"
-          test -f assets/icon_foreground.png && echo "icon_foreground.png ADA"
-          test -f pubspec.yaml && echo "pubspec.yaml ADA"
       - name: Buat folder android jika belum ada
         run: |
           if [ ! -d android ]; then
@@ -37,8 +34,27 @@ jobs:
             cp /tmp/backup/lib/main.dart lib/main.dart
             cp /tmp/backup/pubspec.yaml pubspec.yaml
           fi
-          ls -la
       - run: flutter pub get
+      - name: Patch namespace plugin lama
+        run: |
+          python3 - << 'PY'
+          import os, re, glob
+          for gradle in glob.glob(os.path.expanduser('~/.pub-cache/hosted/pub.dev/*/android/build.gradle')):
+              txt=open(gradle).read()
+              if 'namespace' in txt:
+                  continue
+              manifest=os.path.join(os.path.dirname(gradle),'src/main/AndroidManifest.xml')
+              pkg=None
+              if os.path.exists(manifest):
+                  m=re.search(r'package="([^"]+)"', open(manifest).read())
+                  if m: pkg=m.group(1)
+              if not pkg:
+                  pkg='com.example.'+os.path.basename(os.path.dirname(os.path.dirname(gradle))).split('-')[0].replace('-','_')
+              txt2=re.sub(r'android\s*\{', 'android {\n    namespace "'+pkg+'"', txt, count=1)
+              if txt2!=txt:
+                  open(gradle,'w').write(txt2)
+                  print('patched', gradle, pkg)
+          PY
       - name: Generate icon aplikasi
         run: dart run flutter_launcher_icons
       - run: flutter build apk --release
