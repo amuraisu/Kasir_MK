@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1014475792033",
+    "project_id": "mazaya-kitchen-pos",
+    "storage_bucket": "mazaya-kitchen-pos.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1014475792033:android:ee437203c5319488259ae0",
+        "android_client_info": {
+          "package_name": "com.example.mazaya_kitchen_pos"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAGO6Za0J7WqDNxxYQPJTj0z13FdvGlw1E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
