@@ -19,17 +19,24 @@ class Produk{
 }
 class CartItem{ Produk p; int qty; CartItem(this.p,this.qty); }
 class Usr{ String name; String role; Usr(this.name,this.role); }
-class Transaksi{ String items; int total; int bayar; String metode; DateTime waktu; String kategori; Transaksi(this.items,this.total,this.bayar,this.metode,this.waktu,this.kategori); }
+class Transaksi{
+  String items; int total; int bayar; String metode; DateTime waktu; String kategori;
+  int totalQty; Map<String,int> qtyMap; Map<String,int> omsetMap; Map<String,String> katMap; String kasir;
+  Transaksi(this.items,this.total,this.bayar,this.metode,this.waktu,this.kategori,{this.totalQty=0,Map<String,int>? qtyMap,Map<String,int>? omsetMap,Map<String,String>? katMap,this.kasir=''});
+}
 class HomePage extends StatefulWidget{ @override State<HomePage> createState()=>_HomeState(); }
 class _HomeState extends State<HomePage>{
   int nav=1;
   String storeName='Mazaya Kitchen'; String cabang='Surabaya'; String strukFormat='Jl. Raya Surabaya\nTerima kasih sudah mampir';
   File? logoFile; bool logoOn=true; bool logoBW=true; bool printerOn=true;
+  String templateStruk='Klasik';
   String printerStatus='Belum tersambung';
   BlueThermalPrinter printer=BlueThermalPrinter.instance;
   List<BluetoothDevice> printers=[]; BluetoothDevice? selectedPrinter; bool printerConnected=false;
   List<Usr> users=[Usr('Erwin','Owner'),Usr('Kasir 1','Kasir')];
   String currentRole='Kasir';
+  String kasirAktif='Kasir 1';
+  String roleKasirAktif(){ var f=users.where((u)=>u.name==kasirAktif); return f.isEmpty?'Kasir':f.first.role; }
   List<Produk> produk=[
     Produk(kode:'CR001',nama:'Cireng Rujak',kategori:'Makanan',harga:5000,stok:50,satuan:'Porsi'),
     Produk(kode:'SB001',nama:'Seblak',kategori:'Makanan',harga:12000,stok:40,satuan:'Porsi'),
@@ -58,15 +65,44 @@ class _HomeState extends State<HomePage>{
   Future<void> pickLogo() async{ final XFile? x=await ImagePicker().pickImage(source:ImageSource.gallery); if(x!=null) setState(()=>logoFile=File(x.path)); }
   Future<void> scanPrinter() async{ try{ final list=await printer.getBondedDevices(); setState((){ printers=list; printerStatus=list.isEmpty?'Tidak ada printer ter-pair. Pair dulu di Setting Bluetooth HP.':'Ditemukan ${list.length} printer. Pilih lalu Sambung.'; }); }catch(e){ setState(()=>printerStatus='Gagal scan: $e'); } }
   Future<void> connectPrinter(BluetoothDevice d) async{ try{ await printer.connect(d); setState((){ selectedPrinter=d; printerConnected=true; printerStatus='Tersambung ke ${d.name}'; }); }catch(e){ setState(()=>printerStatus='Gagal sambung: $e'); } }
-  Future<void> printStruk(String isi,int total) async{
+  Future<void> printStruk(String isi,int total,{int bayar=0,String metode='Tunai'}) async{
     if(!printerOn) return;
     try{
       bool? connected=await printer.isConnected;
       if(connected!=true){ setState(()=>printerStatus='Printer belum tersambung'); return; }
       printer.printNewLine();
-      if(logoOn) printer.printCustom(logoBW?'[LOGO MAZAYA KITCHEN - HITAM PUTIH]':storeName,1,1);
-      printer.printCustom(storeName,2,1); printer.printCustom(cabang,1,1); printer.printNewLine();
-      printer.printCustom(isi,1,0); printer.printCustom('Total: Rp$total',1,0); printer.printCustom(strukFormat,1,1);
+      if(templateStruk=='Hemat Kertas'){
+        printer.printCustom(storeName,1,1);
+        printer.printCustom(isi,1,0);
+        printer.printCustom('Total: Rp$total',1,0);
+        printer.printCustom('Kasir: $kasirAktif (${roleKasirAktif()})',1,0);
+        printer.paperCut();
+        return;
+      }
+      if(logoOn && logoFile!=null){
+        try{ printer.printImage(logoFile!.path); }catch(_){ printer.printCustom(storeName,1,1); }
+      } else {
+        printer.printCustom(storeName,2,1);
+      }
+      if(templateStruk=='Lengkap'){
+        printer.printCustom(storeName,2,1);
+        printer.printCustom(cabang,1,1);
+        printer.printCustom(DateTime.now().toString().substring(0,16),1,1);
+        printer.printCustom('Kasir: $kasirAktif (${roleKasirAktif()})',1,0);
+        printer.printCustom('Metode: $metode',1,0);
+      } else {
+        printer.printCustom(storeName,2,1);
+        printer.printCustom(cabang,1,1);
+        printer.printCustom('Kasir: $kasirAktif (${roleKasirAktif()})',1,0);
+      }
+      printer.printNewLine();
+      printer.printCustom(isi,1,0);
+      printer.printCustom('Total: Rp$total',1,0);
+      if(templateStruk=='Lengkap'){
+        printer.printCustom('Bayar: Rp$bayar',1,0);
+        printer.printCustom('Kembali: Rp${bayar-total}',1,0);
+      }
+      printer.printCustom(strukFormat,1,1);
       printer.printNewLine(); printer.printNewLine(); printer.paperCut();
     }catch(e){ setState(()=>printerStatus='Gagal print: $e'); }
   }
@@ -76,8 +112,13 @@ class _HomeState extends State<HomePage>{
     String isi=cart.map((e)=>'${e.p.nama} ${e.qty}x${e.p.harga} Rp${e.qty*e.p.harga}').join('\n');
     String kat=cart.map((e)=>e.p.kategori).join(',');
     int bayar=int.tryParse(bayarCtrl.text.replaceAll('.',''))??totalSetelahDiskon;
-    setState((){ riwayat.insert(0,Transaksi(isi,totalSetelahDiskon,bayar,metodeBayar,DateTime.now(),kat)); cart.clear(); bayarCtrl.clear(); diskon=0; });
-    printStruk(isi,totalSetelahDiskon);
+    Map<String,int> qm={}; Map<String,int> om={}; Map<String,String> km={}; int tq=0;
+    for(var e in cart){ qm[e.p.nama]=(qm[e.p.nama]??0)+e.qty; om[e.p.nama]=(om[e.p.nama]??0)+e.qty*e.p.harga; km[e.p.nama]=e.p.kategori; tq+=e.qty; }
+    int totalSimpan=totalSetelahDiskon;
+    String metodeSimpan=metodeBayar;
+    String kasirSimpan='$kasirAktif (${roleKasirAktif()})';
+    setState((){ riwayat.insert(0,Transaksi(isi,totalSimpan,bayar,metodeSimpan,DateTime.now(),kat,totalQty:tq,qtyMap:qm,omsetMap:om,katMap:km,kasir:kasirSimpan)); cart.clear(); bayarCtrl.clear(); diskon=0; });
+    printStruk(isi,totalSimpan,bayar:bayar,metode:metodeSimpan);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Transaksi berhasil & struk dikirim ke printer')));
   }
   void _addUser(){ String n=''; String r='Kasir'; showDialog(context:context,builder:(_)=>AlertDialog(title:Text('Tambah Pengguna'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(decoration:InputDecoration(labelText:'Nama'),onChanged:(v)=>n=v),DropdownButton<String>(value:r,items:['Owner','Manager','Kasir'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v){ if(v!=null) r=v; })]),actions:[ElevatedButton(onPressed:(){ if(n.isEmpty) return; setState(()=>users.add(Usr(n,r))); Navigator.pop(context); },child:Text('Simpan'))])); }
@@ -112,6 +153,13 @@ class _HomeState extends State<HomePage>{
     DateTime? d=await showDatePicker(context:context,initialDate:dari?lapDari:lapSampai,firstDate:DateTime(2024),lastDate:DateTime(2030));
     if(d!=null) setState(()=>dari?lapDari=d:lapSampai=d);
   }
+  Widget logoPreviewBW({double w=90,double h=90}){
+    if(logoFile==null) return CircleAvatar(radius:35,backgroundColor:Colors.orange,child:Text('MK',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)));
+    if(logoBW){
+      return Container(width:w,height:h,decoration:BoxDecoration(border:Border.all(color:Colors.black)),child:ColorFiltered(colorFilter:ColorFilter.matrix([0.2126,0.7152,0.0722,0,0,0.2126,0.7152,0.0722,0,0,0.2126,0.7152,0.0722,0,0,0,0,0,1,0]),child:Image.file(logoFile!,fit:BoxFit.cover)));
+    }
+    return Container(width:w,height:h,child:Image.file(logoFile!,fit:BoxFit.cover));
+  }
   @override Widget build(BuildContext context){
     return Scaffold(body:Row(children:[
       Container(width:210,color:Color(0xFFB71C1C),child:Column(children:[
@@ -121,7 +169,7 @@ class _HomeState extends State<HomePage>{
         Container(padding:EdgeInsets.symmetric(horizontal:10,vertical:4),decoration:BoxDecoration(color:Colors.white24,borderRadius:BorderRadius.circular(20)),child:Text('Role: $currentRole',style:TextStyle(color:Colors.white,fontSize:12))),
         SizedBox(height:16),
         Expanded(child:ListView(children:[sideBtn(0,'Dashboard',Icons.dashboard),sideBtn(1,'Kasir',Icons.point_of_sale),sideBtn(2,'Produk & Stok',Icons.inventory_2),sideBtn(3,'Pengeluaran',Icons.money_off),sideBtn(4,'Settle Shift',Icons.calculate),sideBtn(5,'Riwayat',Icons.history),sideBtn(6,'Laporan',Icons.bar_chart),sideBtn(7,'Pengguna',Icons.people),sideBtn(8,'Pengaturan',Icons.settings),sideBtn(9,'Target & Bonus Owner',Icons.emoji_events)])),
-        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v7.2',style:TextStyle(color:Colors.white54,fontSize:11))),
+        Padding(padding:EdgeInsets.all(12),child:Text('Mazaya Kitchen POS v7.3',style:TextStyle(color:Colors.white54,fontSize:11))),
       ])),
       Expanded(child:Container(color:Color(0xFFF5F5F5),child: nav==0?dashboardPage():nav==1?kasirPage():nav==2?produkPage():nav==3?pengeluaranPage():nav==4?settlePage():nav==5?riwayatPage():nav==6?laporanPage():nav==7?penggunaPage():nav==8?pengaturanPage():ownerPage())),
     ]));
@@ -129,10 +177,11 @@ class _HomeState extends State<HomePage>{
   Widget sideBtn(int i,String label,IconData icon){ bool aktif=nav==i; return Padding(padding:EdgeInsets.symmetric(horizontal:10,vertical:3),child:ListTile(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10)),tileColor:aktif?Colors.white:Colors.transparent,leading:Icon(icon,color:aktif?Color(0xFFB71C1C):Colors.white),title:Text(label,style:TextStyle(color:aktif?Color(0xFFB71C1C):Colors.white,fontWeight:FontWeight.bold)),onTap:()=>setState(()=>nav=i))); }
   Widget dashboardPage(){
     int hariIni=riwayat.where((t)=>t.waktu.day==DateTime.now().day).fold<int>(0,(s,e)=>s+e.total);
+    int qtyHariIni=riwayat.where((t)=>t.waktu.day==DateTime.now().day).fold<int>(0,(s,e)=>s+e.totalQty);
     return Padding(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[Text('Dashboard',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),Spacer(),DropdownButton<String>(value:currentRole,items:['Owner','Manager','Kasir'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>setState(()=>currentRole=v!))]),
       SizedBox(height:14),
-      Row(children:[infoCard('Omzet Hari Ini','Rp$hariIni',Colors.green),SizedBox(width:12),infoCard('Total Transaksi','${riwayat.length}x',Colors.blue),SizedBox(width:12),infoCard('Shift',shiftAktif?'Berjalan':'Belum Mulai',shiftAktif?Colors.green:Colors.red),SizedBox(width:12),infoCard('Total Produk','${produk.length} item',Colors.orange)]),
+      Row(children:[infoCard('Omzet Hari Ini','Rp$hariIni',Colors.green),SizedBox(width:12),infoCard('Qty Terjual Hari Ini','$qtyHariIni pcs',Colors.purple),SizedBox(width:12),infoCard('Total Transaksi','${riwayat.length}x',Colors.blue),SizedBox(width:12),infoCard('Shift',shiftAktif?'Berjalan':'Belum Mulai',shiftAktif?Colors.green:Colors.red),SizedBox(width:12),infoCard('Total Produk','${produk.length} item',Colors.orange)]),
       SizedBox(height:16), Text('Produk / Stok',style:TextStyle(fontWeight:FontWeight.bold)),
       Expanded(child:ListView(children:produk.map((p)=>Card(child:ListTile(leading:CircleAvatar(child:Text(inisial2(p.nama))),title:Text(p.nama),subtitle:Text('${p.kode} - ${p.kategori} - ${p.satuan} - Stok: ${p.unlimited?'Unlimited':p.stok}'),trailing:Text('Rp${p.harga}',style:TextStyle(fontWeight:FontWeight.bold))))).toList())),
     ]));
@@ -184,6 +233,7 @@ class _HomeState extends State<HomePage>{
           child: Column(
             children: [
               Text('Keranjang',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
+              Text('Kasir: $kasirAktif (${roleKasirAktif()})',style:TextStyle(fontSize:12,color:Colors.grey)),
               Divider(),
               SizedBox(height:150,child:ListView(children: isiKeranjang)),
               if(cart.isNotEmpty) TextButton.icon(icon:Icon(Icons.delete_sweep),label:Text('Kosongkan'),onPressed:()=>setState(()=>cart.clear())),
@@ -230,16 +280,17 @@ class _HomeState extends State<HomePage>{
     return SingleChildScrollView(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Mulai Shift & Settle Shift',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)), SizedBox(height:8),
       Text('Status: ${shiftAktif?'SHIFT BERJALAN sejak ${shiftMulai.toString().substring(0,16)}':'BELUM MULAI'}',style:TextStyle(fontWeight:FontWeight.bold,color:shiftAktif?Colors.green:Colors.red)),
+      Text('Kasir aktif untuk struk: $kasirAktif (${roleKasirAktif()}) - ganti di Pengaturan',style:TextStyle(fontSize:12,color:Colors.grey)),
       SizedBox(height:12),
       if(!shiftAktif) Card(child:Padding(padding:EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text('1. Isi Nama Personil Shift',style:TextStyle(fontWeight:FontWeight.bold)),
-        ...users.map((u)=>CheckboxListTile(title:Text('${u.name} (${u.role})'),value:shiftPersonil.contains(u.name),onChanged:(v)=>setState(()=>v==true?shiftPersonil.add(u.name):shiftPersonil.remove(u.name)))).toList(),
+        Text('1. Isi Nama Personil Shift - Nama + Jabatan / Role',style:TextStyle(fontWeight:FontWeight.bold)),
+        ...users.map((u)=>CheckboxListTile(title:Text('${u.name}',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('Jabatan: ${u.role}'),secondary:CircleAvatar(child:Text(inisial2(u.name))),value:shiftPersonil.contains(u.name),onChanged:(v)=>setState(()=>{ if(v==true){ shiftPersonil.add(u.name); kasirAktif=u.name; } else { shiftPersonil.remove(u.name); } }))).toList(),
         SizedBox(height:8), Text('2. Modal Awal Shift (Rp)',style:TextStyle(fontWeight:FontWeight.bold)),
         TextField(controller:modalCtrl,keyboardType:TextInputType.number,decoration:InputDecoration(prefixText:'Rp ',border:OutlineInputBorder(),hintText:'cth 200000'),onChanged:(v)=>modalAwal=int.tryParse(v)??0),
         SizedBox(height:12),
         SizedBox(width:double.infinity,height:48,child:ElevatedButton.icon(icon:Icon(Icons.play_arrow),label:Text('MULAI SHIFT'),onPressed:shiftPersonil.isEmpty?null:(){ setState((){ shiftAktif=true; shiftMulai=DateTime.now(); omsetAwalShift=riwayat.fold<int>(0,(a,e)=>a+e.total); modalAwal=int.tryParse(modalCtrl.text)??0; }); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Shift dimulai. Personil: ${shiftPersonil.join(', ')} Modal Rp$modalAwal'))); },style:ElevatedButton.styleFrom(backgroundColor:Colors.green,foregroundColor:Colors.white))),
       ]))),
-      if(shiftAktif) Card(color:Colors.green.shade50,child:Padding(padding:EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Personil: ${shiftPersonil.join(', ')}'),Text('Modal Awal: Rp$modalAwal'),Text('Target Harian: Rp$targetHarian'),SizedBox(height:6),LinearProgressIndicator(value:(omzet/targetHarian).clamp(0,1)),Text(tembus?'TARGET TEMBUS! Bonus harian aktif':'Progress: Rp$omzet / Rp$targetHarian')]))),
+      if(shiftAktif) Card(color:Colors.green.shade50,child:Padding(padding:EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Personil: ${shiftPersonil.join(', ')}'),Text('Kasir struk: $kasirAktif (${roleKasirAktif()})'),Text('Modal Awal: Rp$modalAwal'),Text('Target Harian: Rp$targetHarian'),SizedBox(height:6),LinearProgressIndicator(value:(omzet/targetHarian).clamp(0,1)),Text(tembus?'TARGET TEMBUS! Bonus harian aktif':'Progress: Rp$omzet / Rp$targetHarian')]))),
       SizedBox(height:12),
       Card(child:Padding(padding:EdgeInsets.all(16),child:Column(children:[
         Text('RUMUS SETTLE: (Modal + Omset + Bonus Harian) - (Non Tunai - Pengeluaran)',style:TextStyle(fontWeight:FontWeight.bold,fontSize:12),textAlign:TextAlign.center),
@@ -262,16 +313,27 @@ class _HomeState extends State<HomePage>{
     ]));
   }
   Widget riwayatPage(){
-    return Padding(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Riwayat Transaksi',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),SizedBox(height:12),Expanded(child:riwayat.isEmpty?Center(child:Text('Belum ada transaksi')):ListView(children:riwayat.map((t)=>Card(child:ListTile(title:Text(t.items),subtitle:Text('${t.metode} - ${t.waktu}'),trailing:Text('Rp${t.total}',style:TextStyle(fontWeight:FontWeight.bold))))).toList()))]));
+    return Padding(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Riwayat Transaksi',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),SizedBox(height:12),Expanded(child:riwayat.isEmpty?Center(child:Text('Belum ada transaksi')):ListView(children:riwayat.map((t)=>Card(child:ListTile(title:Text(t.items),subtitle:Text('Kasir: ${t.kasir} - ${t.metode} - ${t.waktu} - Qty: ${t.totalQty} pcs'),trailing:Text('Rp${t.total}',style:TextStyle(fontWeight:FontWeight.bold))))).toList()))]));
   }
   Widget laporanPage(){
     List<Transaksi> filt=riwayat.where((t)=>!t.waktu.isBefore(lapDari) && !t.waktu.isAfter(lapSampai.add(Duration(days:1)))).toList();
-    if(lapKategori!='Semua') filt=filt.where((t)=>t.kategori.contains(lapKategori)).toList();
-    if(lapItem!='Semua') filt=filt.where((t)=>t.items.contains(lapItem)).toList();
+    if(lapKategori!='Semua') filt=filt.where((t)=>(t.katMap.values.join(',').contains(lapKategori))).toList();
+    if(lapItem!='Semua') filt=filt.where((t)=>t.qtyMap.containsKey(lapItem)).toList();
     int total=filt.fold<int>(0,(a,e)=>a+e.total);
-    Map<String,int> perKat={}; Map<String,int> perItem={};
-    for(var t in filt){ for(var part in t.items.split('\n')){ String nm=part.split(' ')[0]; perItem[nm]=(perItem[nm]??0)+t.total; } perKat[t.kategori]=(perKat[t.kategori]??0)+t.total; }
-    int maxVal=perItem.values.isEmpty?1:perItem.values.reduce((a,b)=>a>b?a:b);
+    int totalQty=filt.fold<int>(0,(a,e)=>a+e.totalQty);
+    Map<String,int> perKatOmset={}; Map<String,int> perKatQty={};
+    Map<String,int> perItemOmset={}; Map<String,int> perItemQty={};
+    for(var t in filt){
+      t.qtyMap.forEach((nama,qty){
+        int om=t.omsetMap[nama]??0;
+        perItemQty[nama]=(perItemQty[nama]??0)+qty;
+        perItemOmset[nama]=(perItemOmset[nama]??0)+om;
+        String kat=t.katMap[nama]??'Lainnya';
+        perKatQty[kat]=(perKatQty[kat]??0)+qty;
+        perKatOmset[kat]=(perKatOmset[kat]??0)+om;
+      });
+    }
+    int maxVal=perItemOmset.values.isEmpty?1:perItemOmset.values.reduce((a,b)=>a>b?a:b);
     return SingleChildScrollView(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Laporan MTD / YTD / Tanggal',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),
       SizedBox(height:10),
@@ -279,42 +341,69 @@ class _HomeState extends State<HomePage>{
       SizedBox(height:10),
       Row(children:[Expanded(child:OutlinedButton.icon(icon:Icon(Icons.date_range),label:Text('Dari: ${lapDari.toString().substring(0,10)}'),onPressed:()=>_pickDate(true))),SizedBox(width:8),Expanded(child:OutlinedButton.icon(icon:Icon(Icons.date_range),label:Text('Sampai: ${lapSampai.toString().substring(0,10)}'),onPressed:()=>_pickDate(false)))]),
       SizedBox(height:10),
-      Row(children:[Expanded(child:DropdownButton<String>(value:lapKategori,isExpanded:true,items:['Semua','Makanan','Minuman','Snack','Lainnya'].map((e)=>DropdownMenuItem(value:e,child:Text('Kategori: $e'))).toList(),onChanged:(v)=>setState(()=>lapKategori=v!))),SizedBox(width:8),Expanded(child:DropdownButton<String>(value:lapItem,isExpanded:true,items:['Semua',...produk.map((p)=>p.nama)].map((e)=>DropdownMenuItem(value:e,child:Text('Item: $e'))).toList(),onChanged:(v)=>setState(()=>lapItem=v!)))]),
+      Row(children:[Expanded(child:DropdownButton<String>(value:lapKategori,isExpanded:true,items:['Semua','Makanan','Minuman','Snack','Gorengan','Lainnya'].map((e)=>DropdownMenuItem(value:e,child:Text('Kategori: $e'))).toList(),onChanged:(v)=>setState(()=>lapKategori=v!))),SizedBox(width:8),Expanded(child:DropdownButton<String>(value:lapItem,isExpanded:true,items:['Semua',...produk.map((p)=>p.nama)].map((e)=>DropdownMenuItem(value:e,child:Text('Item: $e'))).toList(),onChanged:(v)=>setState(()=>lapItem=v!)))]),
       SizedBox(height:12),
-      Card(child:Padding(padding:EdgeInsets.all(16),child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Total Penjualan Periode Ini',style:TextStyle(fontWeight:FontWeight.bold)),Text('Rp$total',style:TextStyle(fontWeight:FontWeight.w900,fontSize:18))]))),
+      Card(child:Padding(padding:EdgeInsets.all(16),child:Column(children:[Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Total Penjualan Periode Ini',style:TextStyle(fontWeight:FontWeight.bold)),Text('Rp$total',style:TextStyle(fontWeight:FontWeight.w900,fontSize:18))]),SizedBox(height:6),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Total Quantity Terjual'),Text('$totalQty pcs',style:TextStyle(fontWeight:FontWeight.w900,fontSize:16,color:Colors.purple))]),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Total Transaksi'),Text('${filt.length}x',style:TextStyle(fontWeight:FontWeight.bold))])]))),
       SizedBox(height:12), Text('KURVA PENJUALAN PER ITEM',style:TextStyle(fontWeight:FontWeight.bold)),
       SizedBox(height:6),
-      Container(height:150,padding:EdgeInsets.all(10),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(10)),child:perItem.isEmpty?Center(child:Text('Belum ada data di periode ini')):Row(crossAxisAlignment:CrossAxisAlignment.end,children:perItem.entries.map((e)=>Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.end,children:[Text('Rp${e.value}',style:TextStyle(fontSize:9)),SizedBox(height:4),Container(height:(e.value/maxVal*90).clamp(5,90),margin:EdgeInsets.symmetric(horizontal:4),color:Color(0xFFB71C1C)),Text(e.key,style:TextStyle(fontSize:9),overflow:TextOverflow.ellipsis)]))).toList())),
-      SizedBox(height:12), Text('Per Kategori',style:TextStyle(fontWeight:FontWeight.bold)),
-      ...perKat.entries.map((e)=>Card(child:ListTile(title:Text(e.key),trailing:Text('Rp${e.value}',style:TextStyle(fontWeight:FontWeight.bold))))).toList(),
-      SizedBox(height:8), Text('Per Item',style:TextStyle(fontWeight:FontWeight.bold)),
-      ...perItem.entries.map((e)=>Card(child:ListTile(title:Text(e.key),trailing:Text('Rp${e.value}',style:TextStyle(fontWeight:FontWeight.bold))))).toList(),
+      Container(height:170,padding:EdgeInsets.all(10),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(10)),child:perItemOmset.isEmpty?Center(child:Text('Belum ada data di periode ini')):Row(crossAxisAlignment:CrossAxisAlignment.end,children:perItemOmset.entries.map((e)=>Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.end,children:[Text('Rp${e.value}',style:TextStyle(fontSize:9)),Text('${perItemQty[e.key]??0} pcs',style:TextStyle(fontSize:9,fontWeight:FontWeight.bold,color:Colors.purple)),SizedBox(height:4),Container(height:(e.value/maxVal*80).clamp(5,80),margin:EdgeInsets.symmetric(horizontal:4),color:Color(0xFFB71C1C)),Text(e.key,style:TextStyle(fontSize:9),overflow:TextOverflow.ellipsis)]))).toList())),
+      SizedBox(height:12), Text('Per Kategori - Omset + Quantity',style:TextStyle(fontWeight:FontWeight.bold)),
+      ...perKatOmset.entries.map((e)=>Card(child:ListTile(title:Text(e.key),subtitle:Text('Qty: ${perKatQty[e.key]??0} pcs'),trailing:Text('Rp${e.value}',style:TextStyle(fontWeight:FontWeight.bold))))).toList(),
+      SizedBox(height:8), Text('Per Item - Omset + Quantity',style:TextStyle(fontWeight:FontWeight.bold)),
+      ...perItemOmset.entries.map((e)=>Card(child:ListTile(title:Text(e.key),subtitle:Text('Qty: ${perItemQty[e.key]??0} pcs'),trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[Text('Rp${e.value}',style:TextStyle(fontWeight:FontWeight.bold)),Text('${perItemQty[e.key]??0} pcs',style:TextStyle(fontSize:12,color:Colors.purple))])))).toList(),
       SizedBox(height:8), Text('Per Metode Bayar',style:TextStyle(fontWeight:FontWeight.bold)),
-      ...{'Tunai':0,'QRIS':0,'Debit':0,'Transfer':0,'E-Wallet':0}.entries.map((m){ int s=filt.where((t)=>t.metode==m.key).fold<int>(0,(a,e)=>a+e.total); return Card(child:ListTile(title:Text(m.key),trailing:Text('Rp$s'))); }).toList(),
+      ...{'Tunai':0,'QRIS':0,'Debit':0,'Transfer':0,'E-Wallet':0}.entries.map((m){ int s=filt.where((t)=>t.metode==m.key).fold<int>(0,(a,e)=>a+e.total); int q=filt.where((t)=>t.metode==m.key).fold<int>(0,(a,e)=>a+e.totalQty); return Card(child:ListTile(title:Text(m.key),subtitle:Text('Qty: $q pcs'),trailing:Text('Rp$s'))); }).toList(),
+      SizedBox(height:8), Text('Per Kasir',style:TextStyle(fontWeight:FontWeight.bold)),
+      ...{for(var t in filt) t.kasir}.map((k){ int s=filt.where((t)=>t.kasir==k).fold<int>(0,(a,e)=>a+e.total); int q=filt.where((t)=>t.kasir==k).fold<int>(0,(a,e)=>a+e.totalQty); return Card(child:ListTile(title:Text(k.isEmpty?'Tanpa Kasir':k),subtitle:Text('Qty: $q pcs - Transaksi: ${filt.where((t)=>t.kasir==k).length}x'),trailing:Text('Rp$s',style:TextStyle(fontWeight:FontWeight.bold)))); }).toList(),
     ]));
   }
   Widget penggunaPage(){
-    return Padding(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Text('Pengguna',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),Spacer(),ElevatedButton.icon(icon:Icon(Icons.person_add),label:Text('Tambah'),onPressed:_addUser,style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))]),SizedBox(height:12),Expanded(child:ListView(children:users.map((u)=>Card(child:ListTile(leading:CircleAvatar(child:Text(inisial2(u.name))),title:Text(u.name),subtitle:Text(u.role),trailing:IconButton(icon:Icon(Icons.delete,color:Colors.red),onPressed:()=>setState(()=>users.remove(u)))))).toList()))]));
+    return Padding(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Text('Pengguna',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),Spacer(),ElevatedButton.icon(icon:Icon(Icons.person_add),label:Text('Tambah'),onPressed:_addUser,style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))]),SizedBox(height:12),Expanded(child:ListView(children:users.map((u)=>Card(child:ListTile(leading:CircleAvatar(child:Text(inisial2(u.name))),title:Text(u.name),subtitle:Text('Jabatan: ${u.role}'),trailing:IconButton(icon:Icon(Icons.delete,color:Colors.red),onPressed:()=>setState(()=>users.remove(u)))))).toList()))]));
   }
   Widget pengaturanPage(){
+    String descTemplate = templateStruk=='Klasik' ? 'Klasik: Logo + Nama + Isi + Total + Kasir' : templateStruk=='Lengkap' ? 'Lengkap: + Tanggal + Metode + Bayar + Kembalian' : 'Hemat Kertas: Nama + Isi + Total + Kasir saja, tanpa logo & tanpa baris kosong';
     return SingleChildScrollView(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Pengaturan',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)), SizedBox(height:14),
+      Text('Template Struk',style:TextStyle(fontWeight:FontWeight.bold)), SizedBox(height:6),
+      DropdownButton<String>(value:templateStruk,isExpanded:true,items:['Klasik','Lengkap','Hemat Kertas'].map((e)=>DropdownMenuItem(value:e,child:Text('Template: $e'))).toList(),onChanged:(v)=>setState(()=>templateStruk=v!)),
+      SizedBox(height:4), Text(descTemplate,style:TextStyle(fontSize:12,color:Colors.grey)),
+      SizedBox(height:12),
+      Wrap(spacing:8,children:['Klasik','Lengkap','Hemat Kertas'].map((t)=>ChoiceChip(label:Text(t),selected:templateStruk==t,onSelected:(_)=>setState(()=>templateStruk=t))).toList()),
+      SizedBox(height:16),
+      Text('Nama Kasir untuk Struk',style:TextStyle(fontWeight:FontWeight.bold)), SizedBox(height:6),
+      DropdownButton<String>(value:users.any((u)=>u.name==kasirAktif)?kasirAktif:users.first.name,isExpanded:true,items:users.map((u)=>DropdownMenuItem(value:u.name,child:Text('${u.name} - Jabatan: ${u.role}'))).toList(),onChanged:(v)=>setState(()=>kasirAktif=v!)),
+      Text('Kasir terpilih: $kasirAktif (${roleKasirAktif()}) - akan tercetak di struk & tercatat di Laporan Per Kasir',style:TextStyle(fontSize:12,color:Colors.grey)),
+      SizedBox(height:16),
       Text('Logo Toko - Header Struk Hitam Putih',style:TextStyle(fontWeight:FontWeight.bold)), SizedBox(height:8),
       Row(children:[
-        logoFile!=null?Container(width:90,height:90,decoration:BoxDecoration(border:Border.all(color:Colors.black)),child:ColorFiltered(colorFilter:ColorFilter.matrix([0.2126,0.7152,0.0722,0,0,0.2126,0.7152,0.0722,0,0,0.2126,0.7152,0.0722,0,0,0,0,0,1,0]),child:Image.file(logoFile!,fit:BoxFit.cover))):CircleAvatar(radius:35,backgroundColor:Colors.orange,child:Text('MK',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),
-        SizedBox(width:12), Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[ElevatedButton.icon(icon:Icon(Icons.upload),label:Text('Pilih Logo PNG dari Galeri'),onPressed:pickLogo),SizedBox(height:6),Text('Preview di kiri sudah Hitam Putih, seperti yang akan tercetak di struk.',style:TextStyle(color:Colors.grey,fontSize:12))])),
+        logoPreviewBW(w:90,h:90),
+        SizedBox(width:12), Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[ElevatedButton.icon(icon:Icon(Icons.upload),label:Text('Pilih Logo PNG dari Galeri'),onPressed:pickLogo),SizedBox(height:6),Text('Preview di kiri adalah logo PNG asli yang di-upload, ditampilkan Hitam Putih seperti hasil cetak thermal.',style:TextStyle(color:Colors.grey,fontSize:12))])),
       ]),
-      SizedBox(height:8), Text('Logo PNG dijadikan header struk, dicetak Hitam Putih (thermal printer hanya hitam putih).',style:TextStyle(color:Colors.grey,fontSize:12)),
+      SizedBox(height:8), Text('Logo PNG dijadikan header struk, dicetak Hitam Putih (thermal printer hanya hitam putih). Template Hemat Kertas tidak mencetak logo agar hemat kertas.',style:TextStyle(color:Colors.grey,fontSize:12)),
       SizedBox(height:16), Text('Nama Toko',style:TextStyle(fontWeight:FontWeight.bold)), TextField(decoration:InputDecoration(hintText:storeName),onChanged:(v)=>setState(()=>storeName=v.isEmpty?storeName:v)),
       SizedBox(height:12), Text('Cabang',style:TextStyle(fontWeight:FontWeight.bold)), TextField(decoration:InputDecoration(hintText:cabang),onChanged:(v)=>setState(()=>cabang=v.isEmpty?cabang:v)),
       SwitchListTile(title:Text('Tampilkan Logo di Struk (Header)'),value:logoOn,onChanged:(v)=>setState(()=>logoOn=v)),
       SwitchListTile(title:Text('Logo Struk Hitam Putih'),value:logoBW,onChanged:(v)=>setState(()=>logoBW=v)),
       SwitchListTile(title:Text('Printer Bluetooth Aktif'),value:printerOn,onChanged:(v)=>setState(()=>printerOn=v)),
-      Card(child:Padding(padding:EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Printer Bluetooth',style:TextStyle(fontWeight:FontWeight.bold)),Text(printerStatus,style:TextStyle(color:Colors.grey,fontSize:13)),SizedBox(height:8),Row(children:[ElevatedButton.icon(icon:Icon(Icons.bluetooth_searching),label:Text('Scan Printer'),onPressed:scanPrinter),SizedBox(width:8),ElevatedButton.icon(icon:Icon(Icons.print),label:Text('Test Print'),onPressed:()=>printStruk('TEST PRINT\nCireng rujak 2x5000 Rp10.000',10000))]),SizedBox(height:8),...printers.map((d)=>ListTile(title:Text(d.name??'Printer'),subtitle:Text(d.address??''),trailing:ElevatedButton(child:Text(printerConnected && selectedPrinter==d?'Tersambung':'Sambung'),onPressed:()=>connectPrinter(d)))).toList()]))),
+      Card(child:Padding(padding:EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Printer Bluetooth',style:TextStyle(fontWeight:FontWeight.bold)),Text(printerStatus,style:TextStyle(color:Colors.grey,fontSize:13)),SizedBox(height:8),Row(children:[ElevatedButton.icon(icon:Icon(Icons.bluetooth_searching),label:Text('Scan Printer'),onPressed:scanPrinter),SizedBox(width:8),ElevatedButton.icon(icon:Icon(Icons.print),label:Text('Test Print'),onPressed:()=>printStruk('TEST PRINT\nCireng rujak 2x5000 Rp10.000',10000,bayar:10000,metode:'Tunai'))]),SizedBox(height:8),...printers.map((d)=>ListTile(title:Text(d.name??'Printer'),subtitle:Text(d.address??''),trailing:ElevatedButton(child:Text(printerConnected && selectedPrinter==d?'Tersambung':'Sambung'),onPressed:()=>connectPrinter(d)))).toList()]))),
       SizedBox(height:12), Text('Format Struk',style:TextStyle(fontWeight:FontWeight.bold)), TextField(decoration:InputDecoration(hintText:strukFormat),onChanged:(v)=>setState(()=>strukFormat=v)),
       SizedBox(height:12),
-      Card(child:Padding(padding:EdgeInsets.all(12),child:Column(children:[Text('[LOGO HITAM PUTIH]',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1)),Text(storeName,style:TextStyle(fontWeight:FontWeight.bold)),Text(strukFormat),Text('Terima kasih!')]))),
-      SizedBox(height:12), SizedBox(width:double.infinity,height:50,child:ElevatedButton(onPressed:()=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Pengaturan disimpan'))),child:Text('SIMPAN PENGATURAN'),style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))),
+      Text('Preview Struk - Template: $templateStruk',style:TextStyle(fontWeight:FontWeight.bold)),
+      Card(child:Padding(padding:EdgeInsets.all(12),child:Column(children:[
+        if(templateStruk!='Hemat Kertas') logoPreviewBW(w:120,h:60),
+        if(templateStruk!='Hemat Kertas') SizedBox(height:6),
+        Text(storeName,style:TextStyle(fontWeight:FontWeight.bold)),
+        Text(cabang),
+        Text('Kasir: $kasirAktif (${roleKasirAktif()})',style:TextStyle(fontSize:12)),
+        if(templateStruk=='Lengkap') Text('Tanggal: ${DateTime.now().toString().substring(0,16)} - Metode: Tunai',style:TextStyle(fontSize:12)),
+        Divider(),
+        Text('Cireng rujak 2x5000 Rp10.000'),
+        Text('Total: Rp10.000',style:TextStyle(fontWeight:FontWeight.bold)),
+        if(templateStruk=='Lengkap') Text('Bayar: Rp10.000 - Kembali: Rp0'),
+        Text(strukFormat),
+        Text('Terima kasih!'),
+      ]))),
+      SizedBox(height:12), SizedBox(width:double.infinity,height:50,child:ElevatedButton(onPressed:()=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Pengaturan disimpan - Template: $templateStruk, Kasir: $kasirAktif'))),child:Text('SIMPAN PENGATURAN'),style:ElevatedButton.styleFrom(backgroundColor:Color(0xFFB71C1C),foregroundColor:Colors.white))),
     ]));
   }
   Widget ownerPage(){
