@@ -61,7 +61,7 @@ class _HomeState extends State<HomePage>{
   TextEditingController pengNamaCtrl=TextEditingController();
   TextEditingController pengNominalCtrl=TextEditingController();
 
-  int get cartTotal=>cart.fold(0,(s,e)=>s+e.p.qty*e.p.harga);
+  int get cartTotal=>cart.fold<int>(0,(s,e)=>s+e.qty*e.p.harga);
   int get totalSetelahDiskon=>(cartTotal*(1-diskon/100)).round();
 
   Future<void> pickLogo() async{
