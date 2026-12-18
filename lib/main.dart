@@ -1,5 +1,5 @@
 
-// Mazaya Kitchen POS v8.5 - Layout Portrait + Sidebar Lipat
+// Mazaya Kitchen POS v8.8 - Layout Portrait + Sidebar Lipat
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -122,6 +122,16 @@ class _HomeState extends State<HomePage> {
   DateTime lapDari = DateTime(DateTime.now().year, DateTime.now().month, 1);
   DateTime lapSampai = DateTime.now();
   String lapMode = 'MTD';
+  Map<int,int> pecahanQty = {};
+  String ownerPin = '1234';
+  String recoveryCode = '';
+  String resetReqId = '', resetReqStatus = '';
+  String? _seenResetReq;
+  String waOwner = '';
+  bool shiftAktif = false;
+  String notifId = '', notifText = '';
+  String? _seenNotifId;
+  bool get isOwner => (jabatan[kasir] ?? '') == 'Owner';
   String lapGroup = 'Per Item';
 
   int get cartTotal => cart.fold<int>(0,(s,e)=>s+e.qty*e.p.harga);
@@ -147,6 +157,7 @@ class _HomeState extends State<HomePage> {
     'modalAwal': modalAwal, 'gajiPer': gajiPer, 'bonusHarian': bonusHarian, 'targetHarian': targetHarian,
     'shiftPersonil': shiftPersonil, 'shiftMulai': shiftMulai.toIso8601String(),
     'templateStruk': templateStruk, 'lebarStruk': lebarStruk, 'logoB64': logoB64,
+    'ownerPin': ownerPin, 'recoveryCode': recoveryCode, 'resetReqId': resetReqId, 'resetReqStatus': resetReqStatus, 'waOwner': waOwner, 'shiftAktif': shiftAktif, 'notifId': notifId, 'notifText': notifText,
     'updatedAt': DateTime.now().toIso8601String(),
   };
   void applyDb(Map<String,dynamic> j) {
@@ -162,6 +173,33 @@ class _HomeState extends State<HomePage> {
     shiftMulai = DateTime.tryParse(j['shiftMulai']??'') ?? DateTime.now();
     templateStruk = j['templateStruk'] ?? 'Klasik'; lebarStruk = (j['lebarStruk']??58).toInt();
     logoB64 = j['logoB64'];
+    ownerPin = j['ownerPin'] ?? '1234'; recoveryCode = j['recoveryCode'] ?? '';
+    resetReqId = j['resetReqId'] ?? ''; resetReqStatus = j['resetReqStatus'] ?? '';
+    if (resetReqStatus=='menunggu' && resetReqId.isNotEmpty && _seenResetReq != resetReqId && isOwner) {
+      _seenResetReq = resetReqId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showDialog(context: context, builder: (_) => AlertDialog(
+          title: const Text('Permintaan Reset PIN'),
+          content: Text('Ada permintaan reset PIN Owner. Kode permintaan: $resetReqId\n\nSetujui hanya jika ini benar Anda.'),
+          actions: [
+            TextButton(onPressed: () async { resetReqStatus='ditolak'; await save(); await pushCloud(); if (mounted) Navigator.pop(context); }, child: const Text('Tolak')),
+            ElevatedButton(onPressed: () async { resetReqStatus='disetujui'; await save(); await pushCloud(); if (mounted) Navigator.pop(context); toast('Reset PIN disetujui'); }, child: const Text('Setujui')),
+          ]));
+      });
+    } waOwner = j['waOwner'] ?? '';
+    shiftAktif = j['shiftAktif'] ?? false;
+    final newNotif = j['notifId'] ?? '';
+    if (newNotif.isNotEmpty && _seenNotifId != null && newNotif != _seenNotifId && isOwner) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showDialog(context: context, builder: (_) => AlertDialog(
+          title: const Text('Notifikasi Tutup Shift'),
+          content: Text(j['notifText'] ?? ''),
+          actions: [ElevatedButton(onPressed: ()=>Navigator.pop(context), child: const Text('OK'))]));
+      });
+    }
+    _seenNotifId = newNotif;
+    notifId = newNotif; notifText = j['notifText'] ?? '';
     if (products.isEmpty) _seed();
   }
   void _seed() {
@@ -194,7 +232,7 @@ class _HomeState extends State<HomePage> {
   DocumentReference get cloudDoc => FirebaseFirestore.instance.collection('mazaya').doc('main');
   Future<void> pushCloud() async {
     try {
-      await cloudDoc.set({'data': jsonEncode(dbJson()), 'updatedAt': FieldValue.serverTimestamp()});
+      await cloudDoc.set({'data': jsonEncode(dbJson()), 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
       cloudStatus = 'Cloud: ONLINE tersinkron ${jam(DateTime.now())}';
     } catch (e) {
       cloudStatus = 'Cloud: ERROR $e';
@@ -258,7 +296,7 @@ class _HomeState extends State<HomePage> {
           onTap: ()=>setState((){ page=i; if (portrait) sidebarOpen=false; }),
         ))),
         TextButton(onPressed: ()=>setState(()=>kasir=''), child: const Text('Ganti Personil', style: TextStyle(color: Colors.white))),
-        const Padding(padding: EdgeInsets.all(8), child: Text('Mazaya Kitchen POS v8.5', style: TextStyle(color: Colors.white70, fontSize: 11))),
+        const Padding(padding: EdgeInsets.all(8), child: Text('Mazaya Kitchen POS v8.8', style: TextStyle(color: Colors.white70, fontSize: 11))),
       ]) : const SizedBox.shrink()),
       Expanded(child: Column(children: [
         Container(height: 48, color: const Color(0xFFC62828), child: Row(children: [
@@ -274,16 +312,99 @@ class _HomeState extends State<HomePage> {
     ]));
   }
 
+  Future<String?> _pinDialog() async {
+    final c = TextEditingController();
+    return showDialog<String>(context: context, builder: (_) => AlertDialog(
+      title: const Text('PIN Owner'),
+      content: TextField(controller: c, obscureText: true, keyboardType: TextInputType.number,
+        decoration: const InputDecoration(labelText: 'Masukkan PIN')),
+      actions: [TextButton(onPressed: ()=>Navigator.pop(context, '__LUPA__'), child: const Text('Lupa PIN')),
+        TextButton(onPressed: ()=>Navigator.pop(context), child: const Text('Batal')),
+        ElevatedButton(onPressed: ()=>Navigator.pop(context, c.text.trim()), child: const Text('Masuk'))],
+    ));
+  }
   Widget _rolePage() => Scaffold(body: Center(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
     CircleAvatar(radius: 44, backgroundColor: Colors.red, backgroundImage: logoB64!=null ? MemoryImage(base64Decode(logoB64!)) : null,
       child: logoB64==null ? const Text('MK', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 28)) : null),
     const SizedBox(height: 12),
-    const Text('Mazaya Kitchen POS v8.5', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+    const Text('Mazaya Kitchen POS v8.8', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
     const Text('Pencet nama untuk masuk sebagai personil itu'),
     const SizedBox(height: 20),
     Wrap(spacing: 12, runSpacing: 12, children: personil.map((n)=>ElevatedButton(
       style: ElevatedButton.styleFrom(backgroundColor: Colors.red, padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18)),
-      onPressed: (){ setState((){ kasir=n; if(!shiftPersonil.contains(n)) shiftPersonil.add(n); }); save(); },
+      onPressed: () async {
+        if ((jabatan[n] ?? '') == 'Owner') {
+          final pin = await _pinDialog();
+          if (pin == null) return;
+          if (pin == '__LUPA__') {
+            final cara = await showDialog<String>(context: context, builder: (_) => SimpleDialog(
+              title: const Text('Lupa PIN, pilih cara verifikasi'),
+              children: [
+                SimpleDialogOption(child: const ListTile(leading: Icon(Icons.key), title: Text('Kode Pemulihan')),
+                  onPressed: ()=>Navigator.pop(context,'kode')),
+                SimpleDialogOption(child: const ListTile(leading: Icon(Icons.chat, color: Colors.green), title: Text('Verifikasi WhatsApp Owner'),
+                  subtitle: Text('Minta persetujuan ke nomor WhatsApp owner')),
+                  onPressed: ()=>Navigator.pop(context,'wa')),
+              ]));
+            if (cara == 'kode') {
+              if (recoveryCode.isEmpty) { toast('Kode pemulihan belum diatur, pakai verifikasi WhatsApp'); return; }
+              final kode = await inputDialog('Lupa PIN','Kode pemulihan owner');
+              if (kode == null) return;
+              if (kode != recoveryCode) { toast('Kode pemulihan salah'); return; }
+              final baru = await inputDialog('PIN Baru','PIN owner baru', angka: true);
+              if (baru == null || baru.isEmpty) return;
+              ownerPin = baru; await save(); toast('PIN berhasil diganti, silakan masuk');
+              return;
+            }
+            if (cara == 'wa') {
+              if (waOwner.isEmpty) { toast('Nomor WhatsApp owner belum diisi di Pengaturan'); return; }
+              resetReqId = (1000 + DateTime.now().millisecond).toString();
+              resetReqStatus = 'menunggu'; _seenResetReq = resetReqId;
+              await save(); await pushCloud();
+              final nomor = waOwner.replaceAll(RegExp(r'[^0-9]'), '');
+              final pesan = 'Mazaya Kitchen: permintaan reset PIN Owner. Kode permintaan: $resetReqId. '
+                'Buka aplikasi Mazaya Kitchen di HP owner lalu pencet Setujui pada popup permintaan reset PIN.';
+              await launchUrl(Uri.parse('https://wa.me/$nomor?text=${Uri.encodeComponent(pesan)}'), mode: LaunchMode.externalApplication);
+              if (!mounted) return;
+              await showDialog(context: context, builder: (_) => AlertDialog(
+                title: const Text('Menunggu Persetujuan Owner'),
+                content: Text('Permintaan terkirim ke WhatsApp owner.\nKode permintaan: $resetReqId\n\nOwner membuka aplikasi di HP-nya dan pencet Setujui, lalu pencet Cek Persetujuan di sini.'),
+                actions: [
+                  TextButton(onPressed: ()=>Navigator.pop(context), child: const Text('Batal')),
+                  ElevatedButton(onPressed: () async {
+                    // ambil status terbaru dari cloud
+                    try {
+                      final snap = await cloudDoc.get();
+                      final data = (snap.data() as Map<String,dynamic>?)?['data'];
+                      if (data is String) applyDb(jsonDecode(data));
+                    } catch (_) {}
+                    if (!mounted) return;
+                    if (resetReqStatus == 'disetujui') {
+                      Navigator.pop(context);
+                      final baru = await inputDialog('PIN Baru','PIN owner baru', angka: true);
+                      if (baru == null || baru.isEmpty) return;
+                      ownerPin = baru; resetReqId=''; resetReqStatus='';
+                      await save(); await pushCloud();
+                      toast('PIN berhasil diganti, silakan masuk');
+                    } else if (resetReqStatus == 'ditolak') {
+                      Navigator.pop(context); toast('Permintaan ditolak owner');
+                    } else {
+                      toast('Belum disetujui, tunggu owner membuka aplikasi');
+                    }
+                  }, child: const Text('Cek Persetujuan')),
+                ]));
+              return;
+            }
+            return;
+          }
+          if (pin != ownerPin) { toast('PIN salah'); return; }
+        }
+        setState((){ kasir=n; if(!shiftAktif && !shiftPersonil.contains(n)) shiftPersonil.add(n); });
+        save();
+        if (isOwner && notifText.isNotEmpty && _seenNotifId != null && notifId.isNotEmpty) {
+          // notifikasi shift terakhir untuk owner
+        }
+      },
       child: Text('$n\n${jabatan[n] ?? ''}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 17)),
     )).toList()),
     const SizedBox(height: 16),
@@ -366,10 +487,15 @@ class _HomeState extends State<HomePage> {
     if (metode=='Tunai') ...[
       TextField(controller: bayarC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Bayar (Rp)'), onChanged: (_)=>setState((){})),
       const SizedBox(height: 8),
-      Wrap(spacing: 6, runSpacing: 6, children: [5000,10000,20000,50000,100000].map((n)=>ActionChip(label: Text(rp(n)),
-        onPressed: ()=>setState(()=>bayarC.text='${(int.tryParse(bayarC.text)??0)+n}'))).toList()
-        ..add(ActionChip(label: const Text('Uang Pas'), onPressed: ()=>setState(()=>bayarC.text='$grandTotal')))
-        ..add(ActionChip(label: const Text('Hapus'), onPressed: ()=>setState(()=>bayarC.clear())))),
+      Wrap(spacing: 6, runSpacing: 6, children: [1000,2000,5000,10000,20000,50000,100000].map((n) {
+        final q = pecahanQty[n] ?? 0;
+        return ActionChip(
+          backgroundColor: q>0 ? Colors.red.shade100 : null,
+          label: Text(q>0 ? '${rp(n)} x$q' : rp(n), style: TextStyle(fontWeight: q>0?FontWeight.bold:FontWeight.normal)),
+          onPressed: ()=>setState((){ pecahanQty[n]=q+1; bayarC.text='${(int.tryParse(bayarC.text)??0)+n}'; }));
+      }).toList()
+        ..add(ActionChip(label: const Text('Uang Pas'), onPressed: ()=>setState((){ pecahanQty.clear(); bayarC.text='$grandTotal'; })))
+        ..add(ActionChip(label: const Text('Hapus'), onPressed: ()=>setState((){ pecahanQty.clear(); bayarC.clear(); })))),
     ],
     const SizedBox(height: 10),
     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Total', style: TextStyle(fontSize: 17)), Text(rp(grandTotal), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold))]),
@@ -411,7 +537,7 @@ class _HomeState extends State<HomePage> {
     for (final e in cart) { if (!e.p.unlimited) e.p.stok -= e.qty; }
     txs.add(tx);
     await _printStruk(tx, bayar);
-    setState((){ cart.clear(); bayarC.clear(); diskonC.text='0'; });
+    setState((){ cart.clear(); bayarC.clear(); pecahanQty.clear(); diskonC.text='0'; });
     await save();
     toast('Transaksi tersimpan. Kembali ${rp(bayar-tx.total)}');
   }
@@ -590,60 +716,27 @@ class _HomeState extends State<HomePage> {
     final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) toast('WhatsApp tidak bisa dibuka');
   }
-  void _setLapMode(String m) {
-    final now = DateTime.now();
-    setState(() {
-      lapMode = m;
-      if (m=='24 Jam') { lapDari = now.subtract(const Duration(hours: 24)); lapSampai = now; }
-      if (m=='7 Hari') { lapDari = now.subtract(const Duration(days: 7)); lapSampai = now; }
-      if (m=='MTD') { lapDari = DateTime(now.year, now.month, 1); lapSampai = now; }
-      if (m=='YTD') { lapDari = DateTime(now.year, 1, 1); lapSampai = now; }
-    });
-  }
-  Map<String,List<int>> _grouped() {
-    final out = <String,List<int>>{};
-    if (lapGroup=='Per Personil') {
-      // Dari record per shift dalam periode + shift berjalan (mulai dari 0 tiap shift baru)
-      for (final sh in shifts.where((sh)=>!sh.waktu.isBefore(lapDari) && !sh.waktu.isAfter(lapSampai.add(const Duration(days:1))))) {
-        final pp = sh.perPersonil.isNotEmpty ? sh.perPersonil
-          : {for (final n in sh.personil) n: sh.personil.isEmpty?0:sh.omset~/sh.personil.length};
-        pp.forEach((n,v){ out.putIfAbsent(n,()=>[0,0]); out[n]![0]+=1; out[n]![1]+=v; });
-      }
-      if (shiftPersonil.isNotEmpty && omsetShift>0) {
-        final per = omsetShift ~/ shiftPersonil.length;
-        for (final n in shiftPersonil) { out.putIfAbsent(n,()=>[0,0]); out[n]![1]+=per; }
-      }
-      return out;
-    }
-    for (final t in lapTxs) for (final it in t.items) {
-      final key = lapGroup=='Per Kategori' ? (it['kategori']??'-') : it['nama'];
-      out.putIfAbsent(key,()=>[0,0]);
-      out[key]![0] += it['qty'] as int;
-      out[key]![1] += (it['qty'] as int)*(it['harga'] as int);
-    }
-    return out;
-  }
   Widget _laporanPage() {
-    final grouped = _grouped();
-    final maxV = grouped.values.fold<int>(1,(m,v)=>v[1]>m?v[1]:m);
+    final perItem = <String,List<int>>{};
+    for (final t in lapTxs) for (final it in t.items) {
+      perItem.putIfAbsent(it['nama'], ()=>[0,0]);
+      perItem[it['nama']]![0] += it['qty'] as int;
+      perItem[it['nama']]![1] += (it['qty'] as int)*(it['harga'] as int);
+    }
+    final maxV = perItem.values.fold<int>(1,(m,v)=>v[1]>m?v[1]:m);
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('Laporan Owner', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-      const Text('Berjalan terus 24 jam / 7 hari, tidak ikut reset saat tutup shift'),
-      const SizedBox(height: 10),
-      Wrap(spacing: 8, children: ['24 Jam','7 Hari','MTD','YTD','Tanggal'].map((m)=>
-        ChoiceChip(label: Text(m), selected: lapMode==m, onSelected: (_)=>_setLapMode(m))).toList()),
-      if (lapMode=='Tanggal') Wrap(spacing: 8, children: [
+      const Text('Laporan', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+      Wrap(spacing: 8, children: [
+        ActionChip(label: const Text('MTD'), onPressed: ()=>setState((){ lapDari=DateTime(DateTime.now().year,DateTime.now().month,1); lapSampai=DateTime.now(); })),
+        ActionChip(label: const Text('YTD'), onPressed: ()=>setState((){ lapDari=DateTime(DateTime.now().year,1,1); lapSampai=DateTime.now(); })),
         ActionChip(label: Text('Dari: ${dkey(lapDari)}'), onPressed: () async { final d=await showDatePicker(context:context, initialDate:lapDari, firstDate:DateTime(2020), lastDate:DateTime.now()); if(d!=null) setState(()=>lapDari=d); }),
         ActionChip(label: Text('Sampai: ${dkey(lapSampai)}'), onPressed: () async { final d=await showDatePicker(context:context, initialDate:lapSampai, firstDate:DateTime(2020), lastDate:DateTime.now()); if(d!=null) setState(()=>lapSampai=d); }),
       ]),
-      const SizedBox(height: 8),
-      Wrap(spacing: 8, children: ['Per Item','Per Kategori','Per Personil'].map((g)=>
-        ChoiceChip(label: Text(g), selected: lapGroup==g, onSelected: (_)=>setState(()=>lapGroup=g))).toList()),
       const SizedBox(height: 10),
-      Text('Omset: ${rp(lapTxs.fold<int>(0,(s,t)=>s+t.total))} \u2022 ${lapTxs.length} transaksi', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      Text('Omset: ${rp(lapTxs.fold<int>(0,(s,t)=>s+t.total))} • ${lapTxs.length} transaksi', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),
-      ...grouped.entries.map((e)=>Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(lapGroup=='Per Personil' ? '${e.key}: ${e.value[0]} shift = ${rp(e.value[1])}' : '${e.key}: qty ${e.value[0]} = ${rp(e.value[1])}'),
+      ...perItem.entries.map((e)=>Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${e.key}: qty ${e.value[0]} = ${rp(e.value[1])}'),
         LinearProgressIndicator(value: e.value[1]/maxV, color: Colors.red, minHeight: 10),
       ]))),
       const SizedBox(height: 16),
@@ -660,30 +753,6 @@ class _HomeState extends State<HomePage> {
           _wa('Database Mazaya Kitchen ${dkey(DateTime.now())}\n\n${laporanCsv()}');
         }),
       ]),
-      const SizedBox(height: 24),
-      const Text('Laporan Per Shift (terekam saat tutup shift)', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-      const Text('Shift berjalan sekarang mulai dari 0 untuk personilnya'),
-      Card(child: ListTile(
-        title: Text('Shift BERJALAN sejak ${dkey(shiftMulai)} ${jam(shiftMulai)}'),
-        subtitle: Text(shiftPersonil.isEmpty ? 'Belum ada personil dipilih di menu Settle Shift'
-          : shiftPersonil.map((n)=>'$n: ${rp(omsetShift~/shiftPersonil.length)}').join('\n')),
-        trailing: Text(rp(omsetShift), style: const TextStyle(fontWeight: FontWeight.bold)),
-      )),
-      ...shifts.reversed.map((sh)=>Card(child: ExpansionTile(
-        title: Text('Shift ${sh.mulai!=null?'${dkey(sh.mulai!)} ${jam(sh.mulai!)}':'-'} s/d ${dkey(sh.waktu)} ${jam(sh.waktu)}'),
-        subtitle: Text('${sh.txCount} transaksi \u2022 settle ${rp(sh.settle)}'),
-        trailing: Text(rp(sh.omset), style: const TextStyle(fontWeight: FontWeight.bold)),
-        children: [
-          const ListTile(title: Text('Omset per Personil', style: TextStyle(fontWeight: FontWeight.bold))),
-          ...(sh.perPersonil.isNotEmpty ? sh.perPersonil.entries
-              : sh.personil.map((n)=>MapEntry(n, sh.personil.isEmpty?0:sh.omset~/sh.personil.length)))
-            .map((e)=>ListTile(title: Text(e.key), trailing: Text(rp(e.value)))),
-          if (sh.perItem.isNotEmpty) const ListTile(title: Text('Per Item', style: TextStyle(fontWeight: FontWeight.bold))),
-          ...sh.perItem.entries.map((e)=>ListTile(title: Text(e.key), subtitle: Text('qty ${e.value[0]}'), trailing: Text(rp(e.value[1])))),
-          if (sh.perKategori.isNotEmpty) const ListTile(title: Text('Per Kategori', style: TextStyle(fontWeight: FontWeight.bold))),
-          ...sh.perKategori.entries.map((e)=>ListTile(title: Text(e.key), subtitle: Text('qty ${e.value[0]}'), trailing: Text(rp(e.value[1])))),
-        ],
-      ))),
     ]);
   }
 
