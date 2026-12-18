@@ -1,5 +1,5 @@
 
-// Mazaya Kitchen POS v8.8 - Layout Portrait + Sidebar Lipat
+// Mazaya Kitchen POS v8.9 - Layout Portrait + Sidebar Lipat
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -49,11 +49,11 @@ class Product {
 }
 class CartItem { Product p; int qty; CartItem(this.p, this.qty); }
 class Tx {
-  String id, kasir, metode; DateTime waktu; int total, diskon;
+  String id, kasir, metode; DateTime waktu; int total, diskon, bayar;
   List<Map<String,dynamic>> items;
-  Tx({required this.id, required this.kasir, required this.metode, required this.waktu, required this.total, this.diskon=0, required this.items});
-  Map<String,dynamic> toJson() => {'id':id,'kasir':kasir,'metode':metode,'waktu':waktu.toIso8601String(),'total':total,'diskon':diskon,'items':items};
-  factory Tx.fromJson(Map<String,dynamic> j) => Tx(id:j['id']??'', kasir:j['kasir']??'', metode:j['metode']??'Tunai', waktu:DateTime.tryParse(j['waktu']??'')??DateTime.now(), total:(j['total']??0).toInt(), diskon:(j['diskon']??0).toInt(), items:List<Map<String,dynamic>>.from((j['items']??[]).map((e)=>Map<String,dynamic>.from(e))));
+  Tx({required this.id, required this.kasir, required this.metode, required this.waktu, required this.total, this.diskon=0, this.bayar=0, required this.items});
+  Map<String,dynamic> toJson() => {'id':id,'kasir':kasir,'metode':metode,'waktu':waktu.toIso8601String(),'total':total,'diskon':diskon,'bayar':bayar,'items':items};
+  factory Tx.fromJson(Map<String,dynamic> j) => Tx(id:j['id']??'', kasir:j['kasir']??'', metode:j['metode']??'Tunai', waktu:DateTime.tryParse(j['waktu']??'')??DateTime.now(), total:(j['total']??0).toInt(), diskon:(j['diskon']??0).toInt(), bayar:(j['bayar']??j['total']??0).toInt(), items:List<Map<String,dynamic>>.from((j['items']??[]).map((e)=>Map<String,dynamic>.from(e))));
 }
 class Expense {
   String id, ket; int jumlah; DateTime waktu;
@@ -296,7 +296,7 @@ class _HomeState extends State<HomePage> {
           onTap: ()=>setState((){ page=i; if (portrait) sidebarOpen=false; }),
         ))),
         TextButton(onPressed: ()=>setState(()=>kasir=''), child: const Text('Ganti Personil', style: TextStyle(color: Colors.white))),
-        const Padding(padding: EdgeInsets.all(8), child: Text('Mazaya Kitchen POS v8.8', style: TextStyle(color: Colors.white70, fontSize: 11))),
+        const Padding(padding: EdgeInsets.all(8), child: Text('Mazaya Kitchen POS v8.9', style: TextStyle(color: Colors.white70, fontSize: 11))),
       ]) : const SizedBox.shrink()),
       Expanded(child: Column(children: [
         Container(height: 48, color: const Color(0xFFC62828), child: Row(children: [
@@ -304,6 +304,12 @@ class _HomeState extends State<HomePage> {
             onPressed: ()=>setState(()=>sidebarOpen=!sidebarOpen)),
           Text(menu[page][1] as String, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
           const Spacer(),
+          IconButton(icon: const Icon(Icons.warning, color: Colors.yellow), tooltip: 'Emergency hubungi owner',
+            onPressed: () async {
+              if (waOwner.isEmpty) { toast('Nomor WhatsApp owner belum diisi di Pengaturan'); return; }
+              final nomor = waOwner.replaceAll(RegExp(r'[^0-9]'), '');
+              await launchUrl(Uri.parse('https://wa.me/$nomor?text=${Uri.encodeComponent('EMERGENCY Mazaya Kitchen! Saya $kasir butuh bantuan segera.')}'), mode: LaunchMode.externalApplication);
+            }),
           Padding(padding: const EdgeInsets.only(right: 12),
             child: Text('$kasir', style: const TextStyle(color: Colors.white))),
         ])),
@@ -327,7 +333,7 @@ class _HomeState extends State<HomePage> {
     CircleAvatar(radius: 44, backgroundColor: Colors.red, backgroundImage: logoB64!=null ? MemoryImage(base64Decode(logoB64!)) : null,
       child: logoB64==null ? const Text('MK', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 28)) : null),
     const SizedBox(height: 12),
-    const Text('Mazaya Kitchen POS v8.8', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+    const Text('Mazaya Kitchen POS v8.9', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
     const Text('Pencet nama untuk masuk sebagai personil itu'),
     const SizedBox(height: 20),
     Wrap(spacing: 12, runSpacing: 12, children: personil.map((n)=>ElevatedButton(
@@ -532,7 +538,7 @@ class _HomeState extends State<HomePage> {
     final bayar = metode=='Tunai' ? (int.tryParse(bayarC.text)??0) : grandTotal;
     if (bayar < grandTotal) { toast('Uang bayar kurang'); return; }
     final tx = Tx(id: DateTime.now().millisecondsSinceEpoch.toString(), kasir: kasir, metode: metode, waktu: DateTime.now(),
-      total: grandTotal, diskon: diskonRp,
+      total: grandTotal, diskon: diskonRp, bayar: bayar,
       items: cart.map((e)=>{'nama':e.p.nama,'kategori':e.p.kategori,'qty':e.qty,'harga':e.p.harga}).toList());
     for (final e in cart) { if (!e.p.unlimited) e.p.stok -= e.qty; }
     txs.add(tx);
@@ -624,7 +630,18 @@ class _HomeState extends State<HomePage> {
     }, child: const Icon(Icons.add)),
     body: ListView(padding: const EdgeInsets.all(12), children: [
       Text('Pengeluaran Shift: ${rp(pengeluaranShift)}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-      ...expenses.reversed.map((e)=>Card(child: ListTile(title: Text(e.ket), subtitle: Text('${dkey(e.waktu)} ${jam(e.waktu)}'), trailing: Text(rp(e.jumlah))))),
+      Text(isOwner ? 'Anda Owner: pengeluaran bisa diedit/dihapus' : 'Login $kasir: edit pengeluaran hanya Owner, ganti personil ke Owner untuk edit', style: const TextStyle(color: Colors.grey)),
+      ...expenses.reversed.map((e)=>Card(child: ListTile(title: Text(e.ket), subtitle: Text('${dkey(e.waktu)} ${jam(e.waktu)}'),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(rp(e.jumlah), style: const TextStyle(fontWeight: FontWeight.bold)),
+          if (isOwner) IconButton(icon: const Icon(Icons.edit), onPressed: () async {
+            final ket = await inputDialog('Edit Pengeluaran','Keterangan', awal: e.ket); if (ket==null||ket.isEmpty) return;
+            final jml = await inputDialog('Edit Pengeluaran','Jumlah (Rp)', awal: '${e.jumlah}', angka: true); if (jml==null) return;
+            e.ket = ket; e.jumlah = int.tryParse(jml) ?? e.jumlah; save(); toast('Pengeluaran direvisi');
+          }),
+          if (isOwner) IconButton(icon: const Icon(Icons.delete, color: Colors.red), onPressed: (){ expenses.remove(e); save(); }),
+          if (!isOwner) const Icon(Icons.lock, color: Colors.grey),
+        ])))),
     ]),
   );
 
@@ -637,8 +654,15 @@ class _HomeState extends State<HomePage> {
       const Text('Settle Shift', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
       Text('Mulai: ${dkey(shiftMulai)} ${jam(shiftMulai)} • Personil: ${shiftPersonil.join(', ')}'),
       const SizedBox(height: 10),
+      if (shiftAktif) const Chip(avatar: Icon(Icons.lock, size: 16), label: Text('Shift berjalan, personil terkunci sampai tutup shift')),
       Wrap(spacing: 8, children: personil.map((n)=>FilterChip(label: Text(n), selected: shiftPersonil.contains(n),
-        onSelected: (v){ setState(()=> v ? shiftPersonil.add(n) : shiftPersonil.remove(n)); save(); })).toList()),
+        onSelected: shiftAktif ? null : (v){ setState(()=> v ? shiftPersonil.add(n) : shiftPersonil.remove(n)); save(); })).toList()),
+      const SizedBox(height: 10),
+      if (!shiftAktif) SizedBox(height: 50, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+        onPressed: shiftPersonil.isEmpty ? null : () async {
+          setState((){ shiftAktif = true; shiftMulai = DateTime.now(); });
+          await save(); toast('Shift dimulai, personil terkunci');
+        }, child: const Text('MULAI SHIFT', style: TextStyle(color: Colors.white, fontSize: 17)))),
       const Divider(),
       row('Modal awal', modalAwal), row('Omset shift', omsetShift), row('Non tunai', -nonTunaiShift),
       row('Pengeluaran', -pengeluaranShift), row('Gaji ${rp(gajiPer)} x ${shiftPersonil.length}', -gajiPer*shiftPersonil.length),
@@ -653,7 +677,7 @@ class _HomeState extends State<HomePage> {
       ]),
       const SizedBox(height: 20),
       SizedBox(height: 52, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-        onPressed: () async {
+        onPressed: !shiftAktif ? null : () async {
           // Record laporan per shift (snapshot permanen)
           final perP = <String,int>{};
           final perPersonilNow = shiftPersonil.isEmpty ? 0 : omsetShift ~/ shiftPersonil.length;
@@ -669,9 +693,22 @@ class _HomeState extends State<HomePage> {
             pengeluaran: pengeluaranShift, gajiPer: gajiPer, bonusPer: targetHit?bonusHarian:0, settle: settleNow,
             txCount: txShift.length, perPersonil: perP, perItem: perI, perKategori: perK));
           // Tutup shift TIDAK menghapus riwayat; shift baru personil mulai dari 0
-          shiftMulai = DateTime.now(); modalAwal = 0; shiftPersonil = [];
-          await save(); toast('Shift ditutup, riwayat tetap tersimpan');
-        }, child: const Text('TUTUP SHIFT', style: TextStyle(color: Colors.white, fontSize: 17)))),
+          final laporanShift = 'LAPORAN TUTUP SHIFT MAZAYA KITCHEN\n'
+            '${dkey(shiftMulai)} ${jam(shiftMulai)} s/d ${jam(DateTime.now())}\n'
+            'Personil: ${perP.entries.map((e)=>'${e.key} ${rp(e.value)}').join(', ')}\n'
+            'Omset: ${rp(omsetShift)} (${txShift.length} transaksi)\n'
+            'Non tunai: ${rp(nonTunaiShift)}\nPengeluaran: ${rp(pengeluaranShift)}\n'
+            'Settle disetor: ${rp(settleNow)}';
+          notifId = DateTime.now().millisecondsSinceEpoch.toString();
+          notifText = laporanShift; _seenNotifId = notifId;
+          shiftMulai = DateTime.now(); modalAwal = 0; shiftPersonil = []; shiftAktif = false;
+          await save(); await pushCloud();
+          toast('Shift ditutup, notifikasi terkirim ke HP owner');
+          if (waOwner.isNotEmpty) {
+            final nomor = waOwner.replaceAll(RegExp(r'[^0-9]'), '');
+            await launchUrl(Uri.parse('https://wa.me/$nomor?text=${Uri.encodeComponent(laporanShift)}'), mode: LaunchMode.externalApplication);
+          } else { toast('Nomor WhatsApp owner belum diisi'); _wa(laporanShift); }
+        }, child: Text(shiftAktif ? 'TUTUP SHIFT' : 'TUTUP SHIFT (mulai shift dulu)', style: TextStyle(color: Colors.white, fontSize: 17)))),
       const SizedBox(height: 16),
       const Text('Riwayat Settle', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
       ...shifts.reversed.map((s)=>Card(child: ListTile(
@@ -686,7 +723,14 @@ class _HomeState extends State<HomePage> {
     return Card(child: ExpansionTile(
       title: Text('${dkey(t.waktu)} ${jam(t.waktu)} • ${t.metode} • ${t.kasir}'),
       trailing: Text(rp(t.total), style: const TextStyle(fontWeight: FontWeight.bold)),
-      children: t.items.map((it)=>ListTile(title: Text('${it['nama']}'), subtitle: Text('${it['qty']} x ${rp(it['harga'])}'))).toList(),
+      children: [
+        ...t.items.map((it)=>ListTile(title: Text('${it['nama']}'), subtitle: Text('${it['qty']} x ${rp(it['harga'])}'))),
+        Padding(padding: const EdgeInsets.all(12), child: SizedBox(width: double.infinity, height: 46,
+          child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            icon: const Icon(Icons.print, color: Colors.white),
+            label: const Text('RESTRUK / CETAK ULANG', style: TextStyle(color: Colors.white)),
+            onPressed: () async { await _printStruk(t, t.bayar==0 ? t.total : t.bayar); toast('Struk dicetak ulang'); }))),
+      ],
     ));
   });
 
@@ -716,34 +760,66 @@ class _HomeState extends State<HomePage> {
     final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) toast('WhatsApp tidak bisa dibuka');
   }
-  Widget _laporanPage() {
-    final perItem = <String,List<int>>{};
-    for (final t in lapTxs) for (final it in t.items) {
-      perItem.putIfAbsent(it['nama'], ()=>[0,0]);
-      perItem[it['nama']]![0] += it['qty'] as int;
-      perItem[it['nama']]![1] += (it['qty'] as int)*(it['harga'] as int);
+  void _setLapMode(String m) {
+    final now = DateTime.now();
+    setState(() {
+      lapMode = m;
+      if (m=='24 Jam') { lapDari = now.subtract(const Duration(hours: 24)); lapSampai = now; }
+      if (m=='7 Hari') { lapDari = now.subtract(const Duration(days: 7)); lapSampai = now; }
+      if (m=='MTD') { lapDari = DateTime(now.year, now.month, 1); lapSampai = now; }
+      if (m=='YTD') { lapDari = DateTime(now.year, 1, 1); lapSampai = now; }
+    });
+  }
+  Map<String,List<int>> _grouped() {
+    final out = <String,List<int>>{};
+    if (lapGroup=='Per Personil') {
+      for (final sh in shifts.where((sh)=>!sh.waktu.isBefore(lapDari) && !sh.waktu.isAfter(lapSampai.add(const Duration(days:1))))) {
+        final pp = sh.perPersonil.isNotEmpty ? sh.perPersonil
+          : {for (final n in sh.personil) n: sh.personil.isEmpty?0:sh.omset~/sh.personil.length};
+        pp.forEach((n,v){ out.putIfAbsent(n,()=>[0,0]); out[n]![0]+=1; out[n]![1]+=v; });
+      }
+      if (shiftPersonil.isNotEmpty && omsetShift>0) {
+        final per = omsetShift ~/ shiftPersonil.length;
+        for (final n in shiftPersonil) { out.putIfAbsent(n,()=>[0,0]); out[n]![1]+=per; }
+      }
+      return out;
     }
-    final maxV = perItem.values.fold<int>(1,(m,v)=>v[1]>m?v[1]:m);
+    for (final t in lapTxs) for (final it in t.items) {
+      final key = lapGroup=='Per Kategori' ? (it['kategori']??'-') : it['nama'];
+      out.putIfAbsent(key,()=>[0,0]);
+      out[key]![0] += it['qty'] as int;
+      out[key]![1] += (it['qty'] as int)*(it['harga'] as int);
+    }
+    return out;
+  }
+  Widget _laporanPage() {
+    final grouped = _grouped();
+    final maxV = grouped.values.fold<int>(1,(m,v)=>v[1]>m?v[1]:m);
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('Laporan', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-      Wrap(spacing: 8, children: [
-        ActionChip(label: const Text('MTD'), onPressed: ()=>setState((){ lapDari=DateTime(DateTime.now().year,DateTime.now().month,1); lapSampai=DateTime.now(); })),
-        ActionChip(label: const Text('YTD'), onPressed: ()=>setState((){ lapDari=DateTime(DateTime.now().year,1,1); lapSampai=DateTime.now(); })),
+      const Text('Laporan Owner', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+      const Text('Berjalan terus 24 jam / 7 hari, tidak ikut reset saat tutup shift'),
+      const SizedBox(height: 10),
+      Wrap(spacing: 8, children: ['24 Jam','7 Hari','MTD','YTD','Tanggal'].map((m)=>
+        ChoiceChip(label: Text(m), selected: lapMode==m, onSelected: (_)=>_setLapMode(m))).toList()),
+      if (lapMode=='Tanggal') Wrap(spacing: 8, children: [
         ActionChip(label: Text('Dari: ${dkey(lapDari)}'), onPressed: () async { final d=await showDatePicker(context:context, initialDate:lapDari, firstDate:DateTime(2020), lastDate:DateTime.now()); if(d!=null) setState(()=>lapDari=d); }),
         ActionChip(label: Text('Sampai: ${dkey(lapSampai)}'), onPressed: () async { final d=await showDatePicker(context:context, initialDate:lapSampai, firstDate:DateTime(2020), lastDate:DateTime.now()); if(d!=null) setState(()=>lapSampai=d); }),
       ]),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, children: ['Per Item','Per Kategori','Per Personil'].map((g)=>
+        ChoiceChip(label: Text(g), selected: lapGroup==g, onSelected: (_)=>setState(()=>lapGroup=g))).toList()),
       const SizedBox(height: 10),
-      Text('Omset: ${rp(lapTxs.fold<int>(0,(s,t)=>s+t.total))} • ${lapTxs.length} transaksi', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      Text('Omset: ${rp(lapTxs.fold<int>(0,(s,t)=>s+t.total))} - ${lapTxs.length} transaksi', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),
-      ...perItem.entries.map((e)=>Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${e.key}: qty ${e.value[0]} = ${rp(e.value[1])}'),
+      ...grouped.entries.map((e)=>Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(lapGroup=='Per Personil' ? '${e.key}: ${e.value[0]} shift = ${rp(e.value[1])}' : '${e.key}: qty ${e.value[0]} = ${rp(e.value[1])}'),
         LinearProgressIndicator(value: e.value[1]/maxV, color: Colors.red, minHeight: 10),
       ]))),
       const SizedBox(height: 16),
       Wrap(spacing: 8, runSpacing: 8, children: [
         ElevatedButton.icon(icon: const Icon(Icons.share), label: const Text('BAGIKAN LAPORAN'), onPressed: () async {
           await Clipboard.setData(ClipboardData(text: '${laporanText()}\n\n---CSV---\n${laporanCsv()}'));
-          toast('Laporan txt+csv tersalin, tempel di WhatsApp');
+          toast('Laporan txt+csv tersalin');
           _wa(laporanText());
         }),
         ElevatedButton.icon(icon: const Icon(Icons.chat), label: const Text('Kirim WhatsApp'), onPressed: ()=>_wa(laporanText())),
@@ -753,8 +829,32 @@ class _HomeState extends State<HomePage> {
           _wa('Database Mazaya Kitchen ${dkey(DateTime.now())}\n\n${laporanCsv()}');
         }),
       ]),
+      const SizedBox(height: 24),
+      const Text('Laporan Per Shift (terekam saat tutup shift)', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+      Card(child: ListTile(
+        title: Text('Shift BERJALAN sejak ${dkey(shiftMulai)} ${jam(shiftMulai)}'),
+        subtitle: Text(shiftPersonil.isEmpty ? 'Belum ada personil dipilih'
+          : shiftPersonil.map((n)=>'$n: ${rp(omsetShift~/shiftPersonil.length)}').join('\n')),
+        trailing: Text(rp(omsetShift), style: const TextStyle(fontWeight: FontWeight.bold)),
+      )),
+      ...shifts.reversed.map((sh)=>Card(child: ExpansionTile(
+        title: Text('Shift ${sh.mulai!=null?'${dkey(sh.mulai!)} ${jam(sh.mulai!)}':'-'} s/d ${dkey(sh.waktu)} ${jam(sh.waktu)}'),
+        subtitle: Text('${sh.txCount} transaksi - settle ${rp(sh.settle)}'),
+        trailing: Text(rp(sh.omset), style: const TextStyle(fontWeight: FontWeight.bold)),
+        children: [
+          const ListTile(title: Text('Omset per Personil', style: TextStyle(fontWeight: FontWeight.bold))),
+          ...(sh.perPersonil.isNotEmpty ? sh.perPersonil.entries
+              : sh.personil.map((n)=>MapEntry(n, sh.personil.isEmpty?0:sh.omset~/sh.personil.length)))
+            .map((e)=>ListTile(title: Text(e.key), trailing: Text(rp(e.value)))),
+          if (sh.perItem.isNotEmpty) const ListTile(title: Text('Per Item', style: TextStyle(fontWeight: FontWeight.bold))),
+          ...sh.perItem.entries.map((e)=>ListTile(title: Text(e.key), subtitle: Text('qty ${e.value[0]}'), trailing: Text(rp(e.value[1])))),
+          if (sh.perKategori.isNotEmpty) const ListTile(title: Text('Per Kategori', style: TextStyle(fontWeight: FontWeight.bold))),
+          ...sh.perKategori.entries.map((e)=>ListTile(title: Text(e.key), subtitle: Text('qty ${e.value[0]}'), trailing: Text(rp(e.value[1])))),
+        ],
+      ))),
     ]);
   }
+
 
   Widget _omsetPersonilPage() {
     final now = DateTime.now();
@@ -824,6 +924,31 @@ class _HomeState extends State<HomePage> {
             onPressed: () async { Navigator.pop(context); await BlueThermalPrinter.instance.connect(d); toast('Printer terhubung'); })).toList()));
       } catch (e) { toast('Printer: $e'); }
     }, child: const Text('Hubungkan'))),
+    const Divider(),
+    const Divider(),
+    ListTile(title: const Text('Nomor WhatsApp Owner'), subtitle: Text(waOwner.isEmpty ? 'Belum diisi, contoh 6281234567890' : waOwner),
+      trailing: isOwner ? ElevatedButton(onPressed: () async {
+        final v = await inputDialog('WhatsApp Owner','Nomor (628...)', awal: waOwner, angka: true);
+        if (v!=null) { waOwner = v; save(); }
+      }, child: const Text('Isi Nomor')) : const Icon(Icons.lock)),
+    ListTile(title: const Text('PIN Owner'), subtitle: const Text('Diminta saat pencet nama Owner, awal 1234'),
+      trailing: isOwner ? ElevatedButton(onPressed: () async {
+        final v = await inputDialog('Ganti PIN Owner','PIN baru', angka: true);
+        if (v!=null && v.isNotEmpty) { ownerPin = v; save(); toast('PIN diganti'); }
+      }, child: const Text('Ganti PIN')) : const Icon(Icons.lock)),
+    ListTile(title: const Text('Kode Pemulihan PIN'), subtitle: Text(recoveryCode.isEmpty ? 'Belum diatur, atur sebelum lupa PIN' : 'Sudah diatur'),
+      trailing: isOwner ? ElevatedButton(onPressed: () async {
+        final v = await inputDialog('Kode Pemulihan','Kode rahasia owner');
+        if (v!=null && v.isNotEmpty) { recoveryCode = v; save(); toast('Kode pemulihan disimpan'); }
+      }, child: const Text('Atur Kode')) : const Icon(Icons.lock)),
+    SizedBox(height: 52, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+      icon: const Icon(Icons.warning, color: Colors.white),
+      label: const Text('EMERGENCY - Hubungi Owner via WhatsApp', style: TextStyle(color: Colors.white)),
+      onPressed: () async {
+        if (waOwner.isEmpty) { toast('Nomor WhatsApp owner belum diisi'); return; }
+        final nomor = waOwner.replaceAll(RegExp(r'[^0-9]'), '');
+        await launchUrl(Uri.parse('https://wa.me/$nomor?text=${Uri.encodeComponent('EMERGENCY Mazaya Kitchen! Saya $kasir butuh bantuan segera.')}'), mode: LaunchMode.externalApplication);
+      })),
     const Divider(),
     const Text('Personil & Jabatan', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
     ...personil.map((n)=>ListTile(title: Text(n), subtitle: Text(jabatan[n] ?? ''),
