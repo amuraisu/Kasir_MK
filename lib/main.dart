@@ -1,5 +1,5 @@
 
-// Mazaya Kitchen POS v8.4 - Layout Portrait + Sidebar Lipat
+// Mazaya Kitchen POS v8.5 - Layout Portrait + Sidebar Lipat
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -62,11 +62,24 @@ class Expense {
   factory Expense.fromJson(Map<String,dynamic> j) => Expense(id:j['id']??'', ket:j['ket']??'', jumlah:(j['jumlah']??0).toInt(), waktu:DateTime.tryParse(j['waktu']??'')??DateTime.now());
 }
 class ShiftRec {
-  String id; DateTime waktu; List<String> personil;
-  int modal, omset, nonTunai, pengeluaran, gajiPer, bonusPer, settle;
-  ShiftRec({required this.id, required this.waktu, required this.personil, required this.modal, required this.omset, required this.nonTunai, required this.pengeluaran, required this.gajiPer, required this.bonusPer, required this.settle});
-  Map<String,dynamic> toJson() => {'id':id,'waktu':waktu.toIso8601String(),'personil':personil,'modal':modal,'omset':omset,'nonTunai':nonTunai,'pengeluaran':pengeluaran,'gajiPer':gajiPer,'bonusPer':bonusPer,'settle':settle};
-  factory ShiftRec.fromJson(Map<String,dynamic> j) => ShiftRec(id:j['id']??'', waktu:DateTime.tryParse(j['waktu']??'')??DateTime.now(), personil:List<String>.from(j['personil']??[]), modal:(j['modal']??0).toInt(), omset:(j['omset']??0).toInt(), nonTunai:(j['nonTunai']??0).toInt(), pengeluaran:(j['pengeluaran']??0).toInt(), gajiPer:(j['gajiPer']??0).toInt(), bonusPer:(j['bonusPer']??0).toInt(), settle:(j['settle']??0).toInt());
+  String id; DateTime waktu; DateTime? mulai;
+  List<String> personil;
+  int modal, omset, nonTunai, pengeluaran, gajiPer, bonusPer, settle, txCount;
+  Map<String,int> perPersonil;
+  Map<String,List<int>> perItem, perKategori;
+  ShiftRec({required this.id, required this.waktu, this.mulai, required this.personil, required this.modal, required this.omset, required this.nonTunai, required this.pengeluaran, required this.gajiPer, required this.bonusPer, required this.settle, this.txCount=0, this.perPersonil=const{}, this.perItem=const{}, this.perKategori=const{}});
+  Map<String,dynamic> toJson() => {'id':id,'waktu':waktu.toIso8601String(),'mulai':mulai?.toIso8601String(),'personil':personil,'modal':modal,'omset':omset,'nonTunai':nonTunai,'pengeluaran':pengeluaran,'gajiPer':gajiPer,'bonusPer':bonusPer,'settle':settle,'txCount':txCount,'perPersonil':perPersonil,'perItem':perItem,'perKategori':perKategori};
+  factory ShiftRec.fromJson(Map<String,dynamic> j) => ShiftRec(
+    id:j['id']??'', waktu:DateTime.tryParse(j['waktu']??'')??DateTime.now(),
+    mulai: j['mulai']==null?null:DateTime.tryParse(j['mulai']),
+    personil:List<String>.from(j['personil']??[]),
+    modal:(j['modal']??0).toInt(), omset:(j['omset']??0).toInt(), nonTunai:(j['nonTunai']??0).toInt(),
+    pengeluaran:(j['pengeluaran']??0).toInt(), gajiPer:(j['gajiPer']??0).toInt(), bonusPer:(j['bonusPer']??0).toInt(),
+    settle:(j['settle']??0).toInt(), txCount:(j['txCount']??0).toInt(),
+    perPersonil: Map<String,int>.from((j['perPersonil']??{}).map((k,v)=>MapEntry(k.toString(),(v as num).toInt()))),
+    perItem: Map<String,List<int>>.from((j['perItem']??{}).map((k,v)=>MapEntry(k.toString(), List<int>.from((v as List).map((e)=>(e as num).toInt()))))),
+    perKategori: Map<String,List<int>>.from((j['perKategori']??{}).map((k,v)=>MapEntry(k.toString(), List<int>.from((v as List).map((e)=>(e as num).toInt()))))),
+  );
 }
 
 class MazayaApp extends StatelessWidget {
@@ -108,6 +121,8 @@ class _HomeState extends State<HomePage> {
   bool _applyingRemote = false;
   DateTime lapDari = DateTime(DateTime.now().year, DateTime.now().month, 1);
   DateTime lapSampai = DateTime.now();
+  String lapMode = 'MTD';
+  String lapGroup = 'Per Item';
 
   int get cartTotal => cart.fold<int>(0,(s,e)=>s+e.qty*e.p.harga);
   int get diskonRp => (cartTotal * (int.tryParse(diskonC.text) ?? 0) / 100).round();
@@ -243,7 +258,7 @@ class _HomeState extends State<HomePage> {
           onTap: ()=>setState((){ page=i; if (portrait) sidebarOpen=false; }),
         ))),
         TextButton(onPressed: ()=>setState(()=>kasir=''), child: const Text('Ganti Personil', style: TextStyle(color: Colors.white))),
-        const Padding(padding: EdgeInsets.all(8), child: Text('Mazaya Kitchen POS v8.4', style: TextStyle(color: Colors.white70, fontSize: 11))),
+        const Padding(padding: EdgeInsets.all(8), child: Text('Mazaya Kitchen POS v8.5', style: TextStyle(color: Colors.white70, fontSize: 11))),
       ]) : const SizedBox.shrink()),
       Expanded(child: Column(children: [
         Container(height: 48, color: const Color(0xFFC62828), child: Row(children: [
@@ -263,7 +278,7 @@ class _HomeState extends State<HomePage> {
     CircleAvatar(radius: 44, backgroundColor: Colors.red, backgroundImage: logoB64!=null ? MemoryImage(base64Decode(logoB64!)) : null,
       child: logoB64==null ? const Text('MK', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 28)) : null),
     const SizedBox(height: 12),
-    const Text('Mazaya Kitchen POS v8.4', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+    const Text('Mazaya Kitchen POS v8.5', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
     const Text('Pencet nama untuk masuk sebagai personil itu'),
     const SizedBox(height: 20),
     Wrap(spacing: 12, runSpacing: 12, children: personil.map((n)=>ElevatedButton(
@@ -513,11 +528,22 @@ class _HomeState extends State<HomePage> {
       const SizedBox(height: 20),
       SizedBox(height: 52, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
         onPressed: () async {
-          shifts.add(ShiftRec(id: DateTime.now().millisecondsSinceEpoch.toString(), waktu: DateTime.now(),
+          // Record laporan per shift (snapshot permanen)
+          final perP = <String,int>{};
+          final perPersonilNow = shiftPersonil.isEmpty ? 0 : omsetShift ~/ shiftPersonil.length;
+          for (final n in shiftPersonil) perP[n] = perPersonilNow;
+          final perI = <String,List<int>>{}; final perK = <String,List<int>>{};
+          for (final t in txShift) for (final it in t.items) {
+            final q = it['qty'] as int; final v = q * (it['harga'] as int);
+            perI.putIfAbsent(it['nama'], ()=>[0,0]); perI[it['nama']]![0]+=q; perI[it['nama']]![1]+=v;
+            perK.putIfAbsent(it['kategori']??'-', ()=>[0,0]); perK[it['kategori']??'-']![0]+=q; perK[it['kategori']??'-']![1]+=v;
+          }
+          shifts.add(ShiftRec(id: DateTime.now().millisecondsSinceEpoch.toString(), waktu: DateTime.now(), mulai: shiftMulai,
             personil: List.from(shiftPersonil), modal: modalAwal, omset: omsetShift, nonTunai: nonTunaiShift,
-            pengeluaran: pengeluaranShift, gajiPer: gajiPer, bonusPer: targetHit?bonusHarian:0, settle: settleNow));
-          // Tutup shift TIDAK menghapus riwayat transaksi/pengeluaran
-          shiftMulai = DateTime.now(); modalAwal = 0;
+            pengeluaran: pengeluaranShift, gajiPer: gajiPer, bonusPer: targetHit?bonusHarian:0, settle: settleNow,
+            txCount: txShift.length, perPersonil: perP, perItem: perI, perKategori: perK));
+          // Tutup shift TIDAK menghapus riwayat; shift baru personil mulai dari 0
+          shiftMulai = DateTime.now(); modalAwal = 0; shiftPersonil = [];
           await save(); toast('Shift ditutup, riwayat tetap tersimpan');
         }, child: const Text('TUTUP SHIFT', style: TextStyle(color: Colors.white, fontSize: 17)))),
       const SizedBox(height: 16),
@@ -564,27 +590,60 @@ class _HomeState extends State<HomePage> {
     final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) toast('WhatsApp tidak bisa dibuka');
   }
-  Widget _laporanPage() {
-    final perItem = <String,List<int>>{};
-    for (final t in lapTxs) for (final it in t.items) {
-      perItem.putIfAbsent(it['nama'], ()=>[0,0]);
-      perItem[it['nama']]![0] += it['qty'] as int;
-      perItem[it['nama']]![1] += (it['qty'] as int)*(it['harga'] as int);
+  void _setLapMode(String m) {
+    final now = DateTime.now();
+    setState(() {
+      lapMode = m;
+      if (m=='24 Jam') { lapDari = now.subtract(const Duration(hours: 24)); lapSampai = now; }
+      if (m=='7 Hari') { lapDari = now.subtract(const Duration(days: 7)); lapSampai = now; }
+      if (m=='MTD') { lapDari = DateTime(now.year, now.month, 1); lapSampai = now; }
+      if (m=='YTD') { lapDari = DateTime(now.year, 1, 1); lapSampai = now; }
+    });
+  }
+  Map<String,List<int>> _grouped() {
+    final out = <String,List<int>>{};
+    if (lapGroup=='Per Personil') {
+      // Dari record per shift dalam periode + shift berjalan (mulai dari 0 tiap shift baru)
+      for (final sh in shifts.where((sh)=>!sh.waktu.isBefore(lapDari) && !sh.waktu.isAfter(lapSampai.add(const Duration(days:1))))) {
+        final pp = sh.perPersonil.isNotEmpty ? sh.perPersonil
+          : {for (final n in sh.personil) n: sh.personil.isEmpty?0:sh.omset~/sh.personil.length};
+        pp.forEach((n,v){ out.putIfAbsent(n,()=>[0,0]); out[n]![0]+=1; out[n]![1]+=v; });
+      }
+      if (shiftPersonil.isNotEmpty && omsetShift>0) {
+        final per = omsetShift ~/ shiftPersonil.length;
+        for (final n in shiftPersonil) { out.putIfAbsent(n,()=>[0,0]); out[n]![1]+=per; }
+      }
+      return out;
     }
-    final maxV = perItem.values.fold<int>(1,(m,v)=>v[1]>m?v[1]:m);
+    for (final t in lapTxs) for (final it in t.items) {
+      final key = lapGroup=='Per Kategori' ? (it['kategori']??'-') : it['nama'];
+      out.putIfAbsent(key,()=>[0,0]);
+      out[key]![0] += it['qty'] as int;
+      out[key]![1] += (it['qty'] as int)*(it['harga'] as int);
+    }
+    return out;
+  }
+  Widget _laporanPage() {
+    final grouped = _grouped();
+    final maxV = grouped.values.fold<int>(1,(m,v)=>v[1]>m?v[1]:m);
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('Laporan', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-      Wrap(spacing: 8, children: [
-        ActionChip(label: const Text('MTD'), onPressed: ()=>setState((){ lapDari=DateTime(DateTime.now().year,DateTime.now().month,1); lapSampai=DateTime.now(); })),
-        ActionChip(label: const Text('YTD'), onPressed: ()=>setState((){ lapDari=DateTime(DateTime.now().year,1,1); lapSampai=DateTime.now(); })),
+      const Text('Laporan Owner', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+      const Text('Berjalan terus 24 jam / 7 hari, tidak ikut reset saat tutup shift'),
+      const SizedBox(height: 10),
+      Wrap(spacing: 8, children: ['24 Jam','7 Hari','MTD','YTD','Tanggal'].map((m)=>
+        ChoiceChip(label: Text(m), selected: lapMode==m, onSelected: (_)=>_setLapMode(m))).toList()),
+      if (lapMode=='Tanggal') Wrap(spacing: 8, children: [
         ActionChip(label: Text('Dari: ${dkey(lapDari)}'), onPressed: () async { final d=await showDatePicker(context:context, initialDate:lapDari, firstDate:DateTime(2020), lastDate:DateTime.now()); if(d!=null) setState(()=>lapDari=d); }),
         ActionChip(label: Text('Sampai: ${dkey(lapSampai)}'), onPressed: () async { final d=await showDatePicker(context:context, initialDate:lapSampai, firstDate:DateTime(2020), lastDate:DateTime.now()); if(d!=null) setState(()=>lapSampai=d); }),
       ]),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, children: ['Per Item','Per Kategori','Per Personil'].map((g)=>
+        ChoiceChip(label: Text(g), selected: lapGroup==g, onSelected: (_)=>setState(()=>lapGroup=g))).toList()),
       const SizedBox(height: 10),
-      Text('Omset: ${rp(lapTxs.fold<int>(0,(s,t)=>s+t.total))} • ${lapTxs.length} transaksi', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      Text('Omset: ${rp(lapTxs.fold<int>(0,(s,t)=>s+t.total))} \u2022 ${lapTxs.length} transaksi', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),
-      ...perItem.entries.map((e)=>Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${e.key}: qty ${e.value[0]} = ${rp(e.value[1])}'),
+      ...grouped.entries.map((e)=>Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(lapGroup=='Per Personil' ? '${e.key}: ${e.value[0]} shift = ${rp(e.value[1])}' : '${e.key}: qty ${e.value[0]} = ${rp(e.value[1])}'),
         LinearProgressIndicator(value: e.value[1]/maxV, color: Colors.red, minHeight: 10),
       ]))),
       const SizedBox(height: 16),
@@ -601,6 +660,30 @@ class _HomeState extends State<HomePage> {
           _wa('Database Mazaya Kitchen ${dkey(DateTime.now())}\n\n${laporanCsv()}');
         }),
       ]),
+      const SizedBox(height: 24),
+      const Text('Laporan Per Shift (terekam saat tutup shift)', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+      const Text('Shift berjalan sekarang mulai dari 0 untuk personilnya'),
+      Card(child: ListTile(
+        title: Text('Shift BERJALAN sejak ${dkey(shiftMulai)} ${jam(shiftMulai)}'),
+        subtitle: Text(shiftPersonil.isEmpty ? 'Belum ada personil dipilih di menu Settle Shift'
+          : shiftPersonil.map((n)=>'$n: ${rp(omsetShift~/shiftPersonil.length)}').join('\n')),
+        trailing: Text(rp(omsetShift), style: const TextStyle(fontWeight: FontWeight.bold)),
+      )),
+      ...shifts.reversed.map((sh)=>Card(child: ExpansionTile(
+        title: Text('Shift ${sh.mulai!=null?'${dkey(sh.mulai!)} ${jam(sh.mulai!)}':'-'} s/d ${dkey(sh.waktu)} ${jam(sh.waktu)}'),
+        subtitle: Text('${sh.txCount} transaksi \u2022 settle ${rp(sh.settle)}'),
+        trailing: Text(rp(sh.omset), style: const TextStyle(fontWeight: FontWeight.bold)),
+        children: [
+          const ListTile(title: Text('Omset per Personil', style: TextStyle(fontWeight: FontWeight.bold))),
+          ...(sh.perPersonil.isNotEmpty ? sh.perPersonil.entries
+              : sh.personil.map((n)=>MapEntry(n, sh.personil.isEmpty?0:sh.omset~/sh.personil.length)))
+            .map((e)=>ListTile(title: Text(e.key), trailing: Text(rp(e.value)))),
+          if (sh.perItem.isNotEmpty) const ListTile(title: Text('Per Item', style: TextStyle(fontWeight: FontWeight.bold))),
+          ...sh.perItem.entries.map((e)=>ListTile(title: Text(e.key), subtitle: Text('qty ${e.value[0]}'), trailing: Text(rp(e.value[1])))),
+          if (sh.perKategori.isNotEmpty) const ListTile(title: Text('Per Kategori', style: TextStyle(fontWeight: FontWeight.bold))),
+          ...sh.perKategori.entries.map((e)=>ListTile(title: Text(e.key), subtitle: Text('qty ${e.value[0]}'), trailing: Text(rp(e.value[1])))),
+        ],
+      ))),
     ]);
   }
 
